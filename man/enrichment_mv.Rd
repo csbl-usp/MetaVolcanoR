@@ -32,11 +32,16 @@ category, and subcategory parameters}
 
 \item{species}{species name for msigdbr. Default "Homo sapiens"}
 
-\item{category}{MSigDB category: "H" (hallmarks), "C2" (curated),
-"C5" (GO), "C7" (immunologic), etc. Default "C5"}
+\item{category}{MSigDB collection: "H" (hallmarks), "C2" (curated),
+"C5" (GO), "C7" (immunologic), etc. Passed to msigdbr as
+\code{collection} (msigdbr >= 10) or \code{category} (older
+versions). Default "C5"}
 
-\item{subcategory}{optional MSigDB subcategory: "GO:BP", "GO:CC",
-"GO:MF", "CP:KEGG", "CP:REACTOME", etc. Default NULL (all)}
+\item{subcategory}{optional MSigDB subcollection: "GO:BP", "GO:CC",
+"GO:MF", "CP:REACTOME", "CP:KEGG_LEGACY", etc. Passed to msigdbr as
+\code{subcollection} (msigdbr >= 10) or \code{subcategory}. Names
+depend on the MSigDB release; list them with
+\code{msigdbr::msigdbr_collections()}. Default NULL (all)}
 
 \item{ranking}{method for ranking genes: "fc" uses the REM summary
 fold-change; "signed_p" uses -log10(p) * sign(FC);
@@ -85,15 +90,14 @@ enrich$plot
 # Using Hallmarks
 enrich <- enrichment_mv(mv, category = "H")
 
-# Using KEGG
-enrich <- enrichment_mv(mv, category = "C2", subcategory = "CP:KEGG")
+# Using KEGG (MSigDB 2023 and later; "CP:KEGG" in older releases)
+enrich <- enrichment_mv(mv, category = "C2",
+                        subcategory = "CP:KEGG_LEGACY")
 
 # Using custom pathways
 library(msigdbr)
-my_paths <- split(
-    msigdbr(species = "Homo sapiens", category = "C5")$gene_symbol,
-    msigdbr(species = "Homo sapiens", category = "C5")$gs_name
-)
+go <- msigdbr(species = "Homo sapiens", collection = "C5")
+my_paths <- split(go$gene_symbol, go$gs_name)
 enrich <- enrichment_mv(mv, pathways = my_paths)
 head(enrich$result)
 }

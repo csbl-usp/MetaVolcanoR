@@ -14,10 +14,15 @@ NULL
 #'        gene sets are automatically downloaded via msigdbr using species,
 #'        category, and subcategory parameters
 #' @param species species name for msigdbr. Default "Homo sapiens"
-#' @param category MSigDB category: "H" (hallmarks), "C2" (curated),
-#'        "C5" (GO), "C7" (immunologic), etc. Default "C5"
-#' @param subcategory optional MSigDB subcategory: "GO:BP", "GO:CC",
-#'        "GO:MF", "CP:KEGG", "CP:REACTOME", etc. Default NULL (all)
+#' @param category MSigDB collection: "H" (hallmarks), "C2" (curated),
+#'        "C5" (GO), "C7" (immunologic), etc. Passed to msigdbr as
+#'        \code{collection} (msigdbr >= 10) or \code{category} (older
+#'        versions). Default "C5"
+#' @param subcategory optional MSigDB subcollection: "GO:BP", "GO:CC",
+#'        "GO:MF", "CP:REACTOME", "CP:KEGG_LEGACY", etc. Passed to msigdbr as
+#'        \code{subcollection} (msigdbr >= 10) or \code{subcategory}. Names
+#'        depend on the MSigDB release; list them with
+#'        \code{msigdbr::msigdbr_collections()}. Default NULL (all)
 #' @param ranking method for ranking genes: "fc" uses the REM summary
 #'        fold-change; "signed_p" uses -log10(p) * sign(FC);
 #'        "weighted_fc" uses FC * -log10(p) <string>
@@ -48,15 +53,14 @@ NULL
 #' # Using Hallmarks
 #' enrich <- enrichment_mv(mv, category = "H")
 #'
-#' # Using KEGG
-#' enrich <- enrichment_mv(mv, category = "C2", subcategory = "CP:KEGG")
+#' # Using KEGG (MSigDB 2023 and later; "CP:KEGG" in older releases)
+#' enrich <- enrichment_mv(mv, category = "C2",
+#'                         subcategory = "CP:KEGG_LEGACY")
 #'
 #' # Using custom pathways
 #' library(msigdbr)
-#' my_paths <- split(
-#'     msigdbr(species = "Homo sapiens", category = "C5")$gene_symbol,
-#'     msigdbr(species = "Homo sapiens", category = "C5")$gs_name
-#' )
+#' go <- msigdbr(species = "Homo sapiens", collection = "C5")
+#' my_paths <- split(go$gene_symbol, go$gs_name)
 #' enrich <- enrichment_mv(mv, pathways = my_paths)
 #' head(enrich$result)
 #' }
@@ -111,12 +115,32 @@ enrichment_mv <- function(remres,
                  "Install with: install.packages('msigdbr')")
         }
         
-        msig_args <- list(species = species, category = category)
-        if (!is.null(subcategory)) {
-            msig_args$subcategory <- subcategory
+        # msigdbr >= 10.0.0 renamed category/subcategory to
+        # collection/subcollection (the old names are deprecated); use the
+        # new names when available and fall back for older msigdbr versions
+        msig_new_api <- "collection" %in% names(formals(msigdbr::msigdbr))
+        if (msig_new_api) {
+            msig_args <- list(species = species, collection = category)
+            if (!is.null(subcategory)) {
+                msig_args$subcollection <- subcategory
+            }
+        } else {
+            msig_args <- list(species = species, category = category)
+            if (!is.null(subcategory)) {
+                msig_args$subcategory <- subcategory
+            }
         }
-        
+
         msig_data <- do.call(msigdbr::msigdbr, msig_args)
+
+        if (nrow(msig_data) == 0) {
+            stop("msigdbr returned no gene sets for category = '", category,
+                 "'", ifelse(is.null(subcategory), "",
+                             paste0(", subcategory = '", subcategory, "'")),
+                 ". Check the names available in your msigdbr version with ",
+                 "msigdbr::msigdbr_collections() (e.g. 'CP:KEGG' is ",
+                 "'CP:KEGG_LEGACY' or 'CP:KEGG_MEDICUS' in recent versions).")
+        }
         pathways <- split(msig_data$gene_symbol, msig_data$gs_name)
         
         message("Loaded ", length(pathways), " gene sets from MSigDB ",

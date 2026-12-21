@@ -24,6 +24,12 @@
   them; limma and reticulate added to Suggests.
 * `.Rbuildignore` now excludes `results/`, `docs/`, `data-raw/` and
   `_pkgdown.yml`, which had made the built package about 260 MB.
+* Removed `results/` (about 580 MB of local analysis output, not used by the
+  package) from the repository and added it to `.gitignore`.
+* `enrichment_mv()` calls msigdbr with `collection`/`subcollection`
+  (msigdbr >= 10), without the deprecated `category`/`subcategory`, and falls
+  back to them only for older msigdbr versions. An empty gene set query now
+  gives an informative error; the KEGG example uses `"CP:KEGG_LEGACY"`.
 * Documented the `fdr_method` argument of `rem_mv()` and `combining_mv()`
   (Benjamini-Hochberg by default; adjusted p-values in `randomP.adjust` and
   `metap.adjust`), and fixed the `render` entry of `?rem_mv`.

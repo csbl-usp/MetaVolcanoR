@@ -90,3 +90,52 @@ test_that("enrichment_mv() runs on a REM result with user gene sets", {
     expect_gt(res$NES[res$pathway == "topUp"], 0)
 
 })
+
+test_that("enrichment_mv() calls msigdbr with the non-deprecated arguments", {
+
+    skip_if_not_installed("fgsea")
+    skip_if_not_installed("msigdbr")
+    rem <- suppressWarnings(rem_mv(diffexplist, outputfolder = tempdir()))
+    genes <- rem@metaresult$Symbol[!is.na(rem@metaresult$randomSummary)]
+    fake_sets <- data.frame(gs_name = rep(c("SET_A", "SET_B"), each = 30),
+                            gene_symbol = genes[1:60])
+    seen <- NULL
+
+    # msigdbr >= 10: collection / subcollection
+    new_api <- function(db_species = "HS", species = "human",
+                        collection = NULL, subcollection = NULL,
+                        category = NULL, subcategory = NULL) {
+        seen <<- list(collection = collection, subcollection = subcollection,
+                      category = category, subcategory = subcategory)
+        fake_sets
+    }
+    testthat::local_mocked_bindings(msigdbr = new_api, .package = "msigdbr")
+    suppressWarnings(suppressMessages(
+        enrichment_mv(rem, category = "C5", subcategory = "GO:BP")))
+    expect_equal(seen$collection, "C5")
+    expect_equal(seen$subcollection, "GO:BP")
+    expect_null(seen$category)
+    expect_null(seen$subcategory)
+
+    # older msigdbr: category / subcategory
+    old_api <- function(species = "Homo sapiens", category = NULL,
+                        subcategory = NULL) {
+        seen <<- list(category = category, subcategory = subcategory)
+        fake_sets
+    }
+    testthat::local_mocked_bindings(msigdbr = old_api, .package = "msigdbr")
+    suppressWarnings(suppressMessages(enrichment_mv(rem, category = "H")))
+    expect_equal(seen$category, "H")
+    expect_null(seen$subcategory)
+
+    # an empty query gives an informative error
+    empty_api <- function(db_species = "HS", species = "human",
+                          collection = NULL, subcollection = NULL) {
+        fake_sets[0, ]
+    }
+    testthat::local_mocked_bindings(msigdbr = empty_api, .package = "msigdbr")
+    expect_error(suppressMessages(
+        enrichment_mv(rem, category = "C2", subcategory = "CP:KEGG")),
+        "msigdbr_collections")
+
+})
