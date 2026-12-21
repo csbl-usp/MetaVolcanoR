@@ -28,7 +28,8 @@ rem_mv(
   plot_title = NULL,
   show_legend = TRUE,
   render = FALSE,
-  fdr_method = "BH"
+  fdr_method = "BH",
+  test = c("z", "knha")
 )
 }
 \arguments{
@@ -80,12 +81,32 @@ interval limits <logical>}
 
 \item{plot_title}{custom plot title (NULL for no title)}
 
-\item{show_legend}{whether to show the legend (TRUE/FALSE)
-#' @param render A boolean parameter that determines whether the plot should be rendered. 
+\item{show_legend}{whether to show the legend (TRUE/FALSE)}
+
+\item{render}{A boolean parameter that determines whether the plot should be rendered. 
 If `TRUE`, the function will produce and save the plot based on the specified `draw` 
 parameter (either as an HTML or PDF file). If `FALSE` (default), no plot will be 
 rendered or saved. It's useful for cases where you might want to run the function 
 for its side effects or calculations without necessarily visualizing the result.}
+
+\item{fdr_method}{multiple-testing correction applied to the REM summary
+p-values across all meta-analyzed features; any method accepted by
+\code{stats::p.adjust} (default \code{"BH"}). The adjusted values are
+returned in the \code{randomP.adjust} column <string>}
+
+\item{test}{test used for inference on the summary effect, passed to
+\code{metafor::rma()}. \code{"z"} (default) uses a standard normal
+test; \code{"knha"} applies the Hartung-Knapp-Sidik-Jonkman (HKSJ)
+adjustment, which rescales the variance of the summary effect and uses
+a t distribution with k - 1 degrees of freedom. The z test can be
+anti-conservative when few studies are combined; \code{"knha"} is
+recommended once features are measured in about 3 to 5 or more
+studies. With 2 or 3 studies the t distribution has only 1 or 2
+degrees of freedom, so very few features, if any, reach significance
+under \code{"knha"}; in that case report the z test together with the
+heterogeneity statistics and the number of contributing studies.
+Features measured in a single study keep the z test (metafor
+falls back to it, with a warning) <string>}
 }
 \value{
 MetaVolcano object

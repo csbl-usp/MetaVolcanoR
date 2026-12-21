@@ -1,3 +1,25 @@
+# MetaVolcanoR 1.0.3
+
+* `rem_mv()` gains `test = c("z", "knha")`, passed through `remodel()` to
+  `metafor::rma()`. `"z"` (default) keeps the previous behaviour; `"knha"`
+  applies the Hartung-Knapp-Sidik-Jonkman adjustment (t distribution with
+  k - 1 df), recommended once features are measured in about 3 to 5 or more
+  studies. With `"knha"`, the topconfects ranking uses the model standard error;
+  features measured in a single study keep the z test (metafor's fallback).
+* `remodel()` now also returns `randomSE` (standard error of the summary
+  effect), which appears in the REM `metaresult`.
+* Vote-counting feature barplot: the legend now reads `Up` / `Unperturbed` /
+  `Down` (instead of `a.Upregulated` / `b.Unperturbed` / `c.Downregulated`),
+  and colours are mapped to categories by name. `draw_featurebar()` now takes
+  `colors` in the same order as the rest of the package, c(down, neutral, up),
+  or as a named vector (`down`, `neutral`, `up`). Code that called
+  `draw_featurebar()` directly with an unnamed vector in the old order
+  c(up, neutral, down) must reverse it. `votecount_mv()` output is unchanged.
+* `set_degbar_data()` reads the `deg` column by its exact name.
+* Documented the `fdr_method` argument of `rem_mv()` and `combining_mv()`
+  (Benjamini-Hochberg by default; adjusted p-values in `randomP.adjust` and
+  `metap.adjust`), and fixed the `render` entry of `?rem_mv`.
+
 # MetavVolcanoR 0.99.0
 
 * Added a `NEWS.md` file to track changes to the package.

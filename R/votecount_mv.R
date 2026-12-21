@@ -154,7 +154,7 @@ votecount_mv <- function(diffexp=list(), pcriteria="pvalue",
         dplyr::arrange(-abs(idx))
 
     # --- Drawing features by dataset
-    gg <- draw_featurebar(bardat, colors = rev(colors))
+    gg <- draw_featurebar(bardat, colors = colors)
     ff <- draw_cum_freq(meta_diffexp, nstud)
     gf <- plot_grid(gg, ff, align="h")
     mv <- plot_mv(meta_diffexp, nstud, genecol, FALSE, NULL,

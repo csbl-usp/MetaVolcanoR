@@ -385,6 +385,15 @@ multiple testing across all meta-analyzed features (Benjamini-Hochberg by defaul
 `fdr_method` argument — see `?rem_mv`). Use `randomP.adjust`, not the nominal `randomP`, for feature
 selection and for functional enrichment (see below).
 
+By default the summary effect is tested with a standard normal (z) test. This test can be
+anti-conservative when only a few studies are combined, so `rem_mv()` also accepts
+`test = "knha"`, the Hartung-Knapp-Sidik-Jonkman (HKSJ) adjustment, which rescales the variance of
+the summary effect and uses a t distribution with k − 1 degrees of freedom. We recommend
+`test = "knha"` once features are measured in about 3 to 5 or more studies. With 2 or 3 studies the
+t distribution has only 1 or 2 degrees of freedom and almost no feature reaches significance; in that
+case, keep the z test and read it together with the heterogeneity statistics (`het_*`) and the number of
+contributing studies.
+
 ```{r rem_basic, fig.width=9, fig.height=7, out.width="100%"}
 mv_rem <- rem_mv(
   diffexp       = diffexplist,

@@ -1,7 +1,7 @@
 Package: MetaVolcanoR
 Type: Package
 Title: Differential Feature Expression Meta-analysis Visualization Tool
-Version: 1.0.2
+Version: 1.0.3
 Authors@R: c(
     person("Bárbara", "Marinho", email = "barbarammarinhos@gmail.com", role = c("aut", "ctb")),
     person("César A.", "Prada-Medina", role = c("aut", "ctb")),

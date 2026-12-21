@@ -4,22 +4,27 @@
 \alias{draw_featurebar}
 \title{A function for feature barplot visualization}
 \usage{
-draw_featurebar(degbar_data, colors = c("#811820", "grey90", "#083e46"))
+draw_featurebar(degbar_data, colors = c("#083e46", "grey90", "#811820"))
 }
 \arguments{
-\item{degbar_data}{output of the \code{set_degbar_data()} function 
+\item{degbar_data}{output of the \code{set_degbar_data()} function
 <data.fram/data.table>}
+
+\item{colors}{vector of three colors in the order c(down, neutral, up), the
+same order used by \code{votecount_mv()} and \code{combining_mv()}.
+A named vector with names \code{down}, \code{neutral} and \code{up}
+is also accepted, in any order}
 }
 \value{
 \code{ggplot2} object
 }
 \description{
-This function visualize as barplots the number of features across the input 
+This function visualize as barplots the number of features across the input
 studies
 }
 \examples{
 data(diffexplist)
-diffexp <- lapply(diffexplist, function(...) deg_def(..., "pvalue", 
+diffexp <- lapply(diffexplist, function(...) deg_def(..., "pvalue",
            "Log2FC", 0.05, 0))
 bardat <- set_degbar_data(diffexp)
 gg <- draw_featurebar(bardat)

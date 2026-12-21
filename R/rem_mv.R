@@ -40,11 +40,28 @@ NULL
 #' @param label_size size of gene name labels
 #' @param plot_title custom plot title (NULL for no title)
 #' @param show_legend whether to show the legend (TRUE/FALSE)
-#' #' @param render A boolean parameter that determines whether the plot should be rendered. 
+#' @param render A boolean parameter that determines whether the plot should be rendered. 
 #' If `TRUE`, the function will produce and save the plot based on the specified `draw` 
 #' parameter (either as an HTML or PDF file). If `FALSE` (default), no plot will be 
 #' rendered or saved. It's useful for cases where you might want to run the function 
 #' for its side effects or calculations without necessarily visualizing the result.
+#' @param fdr_method multiple-testing correction applied to the REM summary
+#'        p-values across all meta-analyzed features; any method accepted by
+#'        \code{stats::p.adjust} (default \code{"BH"}). The adjusted values are
+#'        returned in the \code{randomP.adjust} column <string>
+#' @param test test used for inference on the summary effect, passed to
+#'        \code{metafor::rma()}. \code{"z"} (default) uses a standard normal
+#'        test; \code{"knha"} applies the Hartung-Knapp-Sidik-Jonkman (HKSJ)
+#'        adjustment, which rescales the variance of the summary effect and uses
+#'        a t distribution with k - 1 degrees of freedom. The z test can be
+#'        anti-conservative when few studies are combined; \code{"knha"} is
+#'        recommended once features are measured in about 3 to 5 or more
+#'        studies. With 2 or 3 studies the t distribution has only 1 or 2
+#'        degrees of freedom, so very few features, if any, reach significance
+#'        under \code{"knha"}; in that case report the z test together with the
+#'        heterogeneity statistics and the number of contributing studies.
+#'        Features measured in a single study keep the z test (metafor
+#'        falls back to it, with a warning) <string>
 #' @keywords write 'combining meta-analysis' metavolcano
 #' @return MetaVolcano object
 #' @export
@@ -66,7 +83,10 @@ rem_mv <- function(diffexp=list(), pcriteria="pvalue", foldchangecol="Log2FC",
                    plot_title = NULL,
                    show_legend = TRUE,
                    render = FALSE,
-                   fdr_method = "BH") {
+                   fdr_method = "BH",
+                   test = c("z", "knha")) {
+
+    test <- match.arg(test)
 
     if(!draw %in% c('PDF', 'HTML')) {
 
@@ -168,7 +188,7 @@ llcol, rlcol, vcol), is.null)], collapse = "|"))))
     remres <- do.call(rbind,
         mclapply(split(meta_diffexp, meta_diffexp[[genecol]]),
 	    function(g) {
-		remodel(g, foldchangecol, vcol)
+		remodel(g, foldchangecol, vcol, test = test)
                         }, mc.cores = ncores)
     )
 
@@ -192,7 +212,10 @@ llcol, rlcol, vcol), is.null)], collapse = "|"))))
         dplyr::mutate(randomP.adjust = p.adjust(randomP, method = fdr_method))
 
     meta_diffexp <- meta_diffexp %>%
-	dplyr::mutate(se = (randomCi.ub - randomCi.lb)/3.92) %>% # 95% conf.int
+	# z test: SE recovered from the 95% CI, as in previous versions;
+	# HKSJ: the CI comes from a t distribution, so use the model SE directly
+	dplyr::mutate(se = if (test == "z") (randomCi.ub - randomCi.lb)/3.92
+	                   else randomSE) %>%
         dplyr::mutate(index = seq_len(nrow(meta_diffexp)))
 
     confects <- normal_confects(meta_diffexp$randomSummary,

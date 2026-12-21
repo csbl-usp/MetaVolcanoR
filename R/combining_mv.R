@@ -30,6 +30,10 @@ NULL
 #' parameter (either as an HTML or PDF file). If `FALSE` (default), no plot will be 
 #' rendered or saved. It's useful for cases where you might want to run the function 
 #' for its side effects or calculations without necessarily visualizing the result.
+#' @param fdr_method multiple-testing correction applied to the Fisher-combined
+#'        p-values across all meta-analyzed features; any method accepted by
+#'        \code{stats::p.adjust} (default \code{"BH"}). The adjusted values are
+#'        returned in the \code{metap.adjust} column <string>
 #' @return \code{MetaVolcano} object
 #' @param colors vector of colors for the plot c(down, neutral, up)
 #' @param point_size size of points in the plot
