@@ -3,3 +3,7 @@
 ^.*\.rdb$
 ^doc$
 ^Meta$
+^results$
+^docs$
+^data-raw$
+^_pkgdown\.yml$

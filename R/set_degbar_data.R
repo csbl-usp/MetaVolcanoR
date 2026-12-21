@@ -1,8 +1,8 @@
 #' A function setting data format for DEG barplot visualization
 #'
-#' This function summarize the variable deg from the deg_def() function to
+#' This function summarize the variable deg from the def_deg() function to
 #' visualize as barplots the number of DEGs per input study
-#' @param diffexp list of data.frame/data.table (s) output of the deg_def()
+#' @param diffexp list of data.frame/data.table (s) output of the def_deg()
 #'        function <list>
 #' @keywords set DEG barplot data format
 #' @return \code{data.frame} DEG by input, with a \code{Regulation} factor
@@ -11,14 +11,14 @@
 #' @export
 #' @examples
 #' data(diffexplist)
-#' diffexp <- lapply(diffexplist, function(...) deg_def(..., "pvalue",
+#' diffexp <- lapply(diffexplist, function(...) def_deg(..., "pvalue",
 #'            "Log2FC", 0.05, 0))
 #' bardat <- set_degbar_data(diffexp)
 #' head(bardat, 3)
 set_degbar_data <- function(diffexp) {
   deg_sum <- lapply(names(diffexp), function(dename) {
     sdiffexp <- diffexp[[dename]]
-    # use the 'deg' column created by deg_def() (exact name, so that other
+    # use the 'deg' column created by def_deg() (exact name, so that other
     # columns containing "deg" in their names are never picked up)
     degcol <- sdiffexp[["deg"]]
     deg_sum <- rep("Unperturbed", nrow(sdiffexp))

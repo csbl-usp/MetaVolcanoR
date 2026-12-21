@@ -7,7 +7,7 @@
 set_degbar_data(diffexp)
 }
 \arguments{
-\item{diffexp}{list of data.frame/data.table (s) output of the deg_def()
+\item{diffexp}{list of data.frame/data.table (s) output of the def_deg()
 function <list>}
 }
 \value{
@@ -16,12 +16,12 @@ function <list>}
         \code{"Down"}
 }
 \description{
-This function summarize the variable deg from the deg_def() function to
+This function summarize the variable deg from the def_deg() function to
 visualize as barplots the number of DEGs per input study
 }
 \examples{
 data(diffexplist)
-diffexp <- lapply(diffexplist, function(...) deg_def(..., "pvalue",
+diffexp <- lapply(diffexplist, function(...) def_deg(..., "pvalue",
            "Log2FC", 0.05, 0))
 bardat <- set_degbar_data(diffexp)
 head(bardat, 3)

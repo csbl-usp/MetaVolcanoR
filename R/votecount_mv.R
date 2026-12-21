@@ -64,7 +64,7 @@ votecount_mv <- function(diffexp=list(), pcriteria="pvalue",
     nstud <- length(diffexp)
   
     # --- Defining DEGs
-    diffexp <- lapply(diffexp, function(...) deg_def(..., pcriteria, 
+    diffexp <- lapply(diffexp, function(...) def_deg(..., pcriteria, 
 						     foldchangecol, 
 						     pvalue, foldchange))
 

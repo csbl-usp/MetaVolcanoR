@@ -79,6 +79,24 @@ reticulate::virtualenv_install("cptac311", packages = "cptac")
 
 Without it, the vignette's chunks are skipped and the rest of the site still builds.
 
+```{r cptac_check, include=FALSE}
+# Run the CPTAC chunks only where limma, reticulate and the 'cptac311'
+# Python environment with the cptac module are available; otherwise the code
+# is shown but not run, so the package and the site still build.
+has_cptac <- requireNamespace("limma", quietly = TRUE) &&
+  requireNamespace("reticulate", quietly = TRUE) &&
+  tryCatch({
+    reticulate::use_virtualenv("cptac311", required = TRUE)
+    reticulate::py_module_available("cptac")
+  }, error = function(e) FALSE)
+knitr::opts_chunk$set(eval = has_cptac)
+```
+
+```{r cptac_missing, eval=!has_cptac, echo=FALSE, results="asis"}
+cat("> **Note:** this copy of the vignette was built without the `cptac` Python",
+    "environment, so the code below is shown but was not run.\n")
+```
+
 ```{r packages}
 library(reticulate)
 library(limma)

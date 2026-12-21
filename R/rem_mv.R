@@ -240,10 +240,6 @@ llcol, rlcol, vcol), is.null)], collapse = "|"))))
 
     meta_diffexp <- dplyr::arrange(meta_diffexp, `rank`)
 
-    #####
-    print(head(meta_diffexp))
-    #####
-
     # --- Draw REM MetaVolcano
     gg <- plot_rem(meta_diffexp, jobname, outputfolder, genecol, metathr,
                       colors = colors, point_size = point_size,

@@ -24,7 +24,7 @@ studies
 }
 \examples{
 data(diffexplist)
-diffexp <- lapply(diffexplist, function(...) deg_def(..., "pvalue",
+diffexp <- lapply(diffexplist, function(...) def_deg(..., "pvalue",
            "Log2FC", 0.05, 0))
 bardat <- set_degbar_data(diffexp)
 gg <- draw_featurebar(bardat)
