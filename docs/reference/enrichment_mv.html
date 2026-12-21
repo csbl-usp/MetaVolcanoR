@@ -21,7 +21,7 @@ downloaded automatically from MSigDB via msigdbr."><!-- mathjax --><script src="
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">MetaVolcanoR</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.3</span>
       </span>
     </div>
 
@@ -110,13 +110,18 @@ category, and subcategory parameters</p></dd>
 
 
 <dt id="arg-category">category<a class="anchor" aria-label="anchor" href="#arg-category"></a></dt>
-<dd><p>MSigDB category: "H" (hallmarks), "C2" (curated),
-"C5" (GO), "C7" (immunologic), etc. Default "C5"</p></dd>
+<dd><p>MSigDB collection: "H" (hallmarks), "C2" (curated),
+"C5" (GO), "C7" (immunologic), etc. Passed to msigdbr as
+<code>collection</code> (msigdbr &gt;= 10) or <code>category</code> (older
+versions). Default "C5"</p></dd>
 
 
 <dt id="arg-subcategory">subcategory<a class="anchor" aria-label="anchor" href="#arg-subcategory"></a></dt>
-<dd><p>optional MSigDB subcategory: "GO:BP", "GO:CC",
-"GO:MF", "CP:KEGG", "CP:REACTOME", etc. Default NULL (all)</p></dd>
+<dd><p>optional MSigDB subcollection: "GO:BP", "GO:CC",
+"GO:MF", "CP:REACTOME", "CP:KEGG_LEGACY", etc. Passed to msigdbr as
+<code>subcollection</code> (msigdbr &gt;= 10) or <code>subcategory</code>. Names
+depend on the MSigDB release; list them with
+<code><a href="https://igordot.github.io/msigdbr/reference/msigdbr_collections.html" class="external-link">msigdbr::msigdbr_collections()</a></code>. Default NULL (all)</p></dd>
 
 
 <dt id="arg-ranking">ranking<a class="anchor" aria-label="anchor" href="#arg-ranking"></a></dt>
@@ -182,15 +187,14 @@ Default TRUE</p></dd>
 <span class="r-in"><span><span class="co"># Using Hallmarks</span></span></span>
 <span class="r-in"><span><span class="va">enrich</span> <span class="op">&lt;-</span> <span class="fu">enrichment_mv</span><span class="op">(</span><span class="va">mv</span>, category <span class="op">=</span> <span class="st">"H"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Using KEGG</span></span></span>
-<span class="r-in"><span><span class="va">enrich</span> <span class="op">&lt;-</span> <span class="fu">enrichment_mv</span><span class="op">(</span><span class="va">mv</span>, category <span class="op">=</span> <span class="st">"C2"</span>, subcategory <span class="op">=</span> <span class="st">"CP:KEGG"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># Using KEGG (MSigDB 2023 and later; "CP:KEGG" in older releases)</span></span></span>
+<span class="r-in"><span><span class="va">enrich</span> <span class="op">&lt;-</span> <span class="fu">enrichment_mv</span><span class="op">(</span><span class="va">mv</span>, category <span class="op">=</span> <span class="st">"C2"</span>,</span></span>
+<span class="r-in"><span>                        subcategory <span class="op">=</span> <span class="st">"CP:KEGG_LEGACY"</span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Using custom pathways</span></span></span>
 <span class="r-in"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://igordot.github.io/msigdbr/" class="external-link">msigdbr</a></span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">my_paths</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/S4Vectors/man/splitAsList.html" class="external-link">split</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>    <span class="fu"><a href="https://igordot.github.io/msigdbr/reference/msigdbr.html" class="external-link">msigdbr</a></span><span class="op">(</span>species <span class="op">=</span> <span class="st">"Homo sapiens"</span>, category <span class="op">=</span> <span class="st">"C5"</span><span class="op">)</span><span class="op">$</span><span class="va">gene_symbol</span>,</span></span>
-<span class="r-in"><span>    <span class="fu"><a href="https://igordot.github.io/msigdbr/reference/msigdbr.html" class="external-link">msigdbr</a></span><span class="op">(</span>species <span class="op">=</span> <span class="st">"Homo sapiens"</span>, category <span class="op">=</span> <span class="st">"C5"</span><span class="op">)</span><span class="op">$</span><span class="va">gs_name</span></span></span>
-<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">go</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://igordot.github.io/msigdbr/reference/msigdbr.html" class="external-link">msigdbr</a></span><span class="op">(</span>species <span class="op">=</span> <span class="st">"Homo sapiens"</span>, collection <span class="op">=</span> <span class="st">"C5"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">my_paths</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/S4Vectors/man/splitAsList.html" class="external-link">split</a></span><span class="op">(</span><span class="va">go</span><span class="op">$</span><span class="va">gene_symbol</span>, <span class="va">go</span><span class="op">$</span><span class="va">gs_name</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">enrich</span> <span class="op">&lt;-</span> <span class="fu">enrichment_mv</span><span class="op">(</span><span class="va">mv</span>, pathways <span class="op">=</span> <span class="va">my_paths</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">enrich</span><span class="op">$</span><span class="va">result</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>

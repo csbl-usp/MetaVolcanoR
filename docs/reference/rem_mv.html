@@ -18,7 +18,7 @@ This function runs the 'Random Effect Model' MetaVolcano section"><!-- mathjax -
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">MetaVolcanoR</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.3</span>
       </span>
     </div>
 
@@ -89,7 +89,8 @@ This function runs the 'Random Effect Model' MetaVolcano section</p>
 <span>  plot_title <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  show_legend <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  render <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  fdr_method <span class="op">=</span> <span class="st">"BH"</span></span>
+<span>  fdr_method <span class="op">=</span> <span class="st">"BH"</span>,</span>
+<span>  test <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"z"</span>, <span class="st">"knha"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -188,12 +189,38 @@ interval limits &lt;logical&gt;</p></dd>
 
 
 <dt id="arg-show-legend">show_legend<a class="anchor" aria-label="anchor" href="#arg-show-legend"></a></dt>
-<dd><p>whether to show the legend (TRUE/FALSE)
-#' @param render A boolean parameter that determines whether the plot should be rendered.
+<dd><p>whether to show the legend (TRUE/FALSE)</p></dd>
+
+
+<dt id="arg-render">render<a class="anchor" aria-label="anchor" href="#arg-render"></a></dt>
+<dd><p>A boolean parameter that determines whether the plot should be rendered.
 If `TRUE`, the function will produce and save the plot based on the specified `draw`
 parameter (either as an HTML or PDF file). If `FALSE` (default), no plot will be
 rendered or saved. It's useful for cases where you might want to run the function
 for its side effects or calculations without necessarily visualizing the result.</p></dd>
+
+
+<dt id="arg-fdr-method">fdr_method<a class="anchor" aria-label="anchor" href="#arg-fdr-method"></a></dt>
+<dd><p>multiple-testing correction applied to the REM summary
+p-values across all meta-analyzed features; any method accepted by
+<code><a href="https://rdrr.io/r/stats/p.adjust.html" class="external-link">stats::p.adjust</a></code> (default <code>"BH"</code>). The adjusted values are
+returned in the <code>randomP.adjust</code> column &lt;string&gt;</p></dd>
+
+
+<dt id="arg-test">test<a class="anchor" aria-label="anchor" href="#arg-test"></a></dt>
+<dd><p>test used for inference on the summary effect, passed to
+<code><a href="https://rdrr.io/pkg/metafor/man/rma.uni.html" class="external-link">metafor::rma()</a></code>. <code>"z"</code> (default) uses a standard normal
+test; <code>"knha"</code> applies the Hartung-Knapp-Sidik-Jonkman (HKSJ)
+adjustment, which rescales the variance of the summary effect and uses
+a t distribution with k - 1 degrees of freedom. The z test can be
+anti-conservative when few studies are combined; <code>"knha"</code> is
+recommended once features are measured in about 3 to 5 or more
+studies. With 2 or 3 studies the t distribution has only 1 or 2
+degrees of freedom, so very few features, if any, reach significance
+under <code>"knha"</code>; in that case report the z test together with the
+heterogeneity statistics and the number of contributing studies.
+Features measured in a single study keep the z test (metafor
+falls back to it, with a warning) &lt;string&gt;</p></dd>
 
 </dl></div>
     <div id="value">

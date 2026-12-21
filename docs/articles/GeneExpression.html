@@ -32,7 +32,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">MetaVolcanoR</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.2</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="">1.0.3</span>
       </span>
     </div>
 
@@ -82,7 +82,7 @@ meta-analysis</h1>
                         <h4 data-toc-skip class="author">Izabela Mamede,
 Bárbara Marinho, Cesar Prada, Carlos Mata-Machado, Helder Nakaya</h4>
             
-            <h4 data-toc-skip class="date">2026-07-20</h4>
+            <h4 data-toc-skip class="date">2026-12-21</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/csbl-usp/MetaVolcanoR/blob/HEAD/vignettes/GeneExpression.Rmd" class="external-link"><code>vignettes/GeneExpression.Rmd</code></a></small>
       <div class="hidden name"><code>GeneExpression.Rmd</code></div>
@@ -304,7 +304,7 @@ package will automatically calculate variance from them:</p>
 confidence intervals. Convert SE to a 95% CI:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># From DESeq2 results</span></span>
-<span><span class="va">deseq_results</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/DESeq2/man/results.html" class="external-link">results</a></span><span class="op">(</span><span class="va">dds</span><span class="op">)</span>  <span class="co"># or after shrinkage</span></span>
+<span><span class="va">deseq_results</span> <span class="op">&lt;-</span> <span class="fu">results</span><span class="op">(</span><span class="va">dds</span><span class="op">)</span>  <span class="co"># or after shrinkage</span></span>
 <span><span class="va">deseq_results</span><span class="op">$</span><span class="va">CI.L</span> <span class="op">&lt;-</span> <span class="va">deseq_results</span><span class="op">$</span><span class="va">log2FoldChange</span> <span class="op">-</span> <span class="fl">1.96</span> <span class="op">*</span> <span class="va">deseq_results</span><span class="op">$</span><span class="va">lfcSE</span></span>
 <span><span class="va">deseq_results</span><span class="op">$</span><span class="va">CI.R</span> <span class="op">&lt;-</span> <span class="va">deseq_results</span><span class="op">$</span><span class="va">log2FoldChange</span> <span class="op">+</span> <span class="fl">1.96</span> <span class="op">*</span> <span class="va">deseq_results</span><span class="op">$</span><span class="va">lfcSE</span></span>
 <span></span>
@@ -424,18 +424,18 @@ output straight into MetaVolcanoR’s format.</p>
 <h4 id="swishfishpond-transcript-level">Swish/fishpond (transcript-level)<a class="anchor" aria-label="anchor" href="#swishfishpond-transcript-level"></a>
 </h4>
 <p>If your differential expression analysis was performed at the
-transcript level using <code>swish()</code> from the fishpond package,
+transcript level using <code><a href="https://rdrr.io/pkg/fishpond/man/swish.html" class="external-link">swish()</a></code> from the fishpond package,
 <code><a href="../reference/prepare_swish.html">prepare_swish()</a></code> maps your results table straight into
 MetaVolcanoR’s format, deriving an approximate variance from Swish’s
 test statistic — no need to carry the <code>SummarizedExperiment</code>
 object or its inferential replicates forward.</p>
-<p><code>swish()</code> adds <code>stat</code>, <code>log2FC</code>,
+<p><code><a href="https://rdrr.io/pkg/fishpond/man/swish.html" class="external-link">swish()</a></code> adds <code>stat</code>, <code>log2FC</code>,
 <code>pvalue</code>, <code>locfdr</code>, <code>qvalue</code> to
 <code><a href="https://rdrr.io/pkg/SummarizedExperiment/man/SummarizedExperiment-class.html" class="external-link">rowData()</a></code>. If you extracted your table with
 <code>det &lt;- as.data.frame(mcols(se))</code>, these columns carry
 over directly.</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">fishpond</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://thelovelab.github.io/fishpond" class="external-link">fishpond</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://bioconductor.org/packages/SummarizedExperiment" class="external-link">SummarizedExperiment</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">det_1</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/pkg/S4Vectors/man/Vector-class.html" class="external-link">mcols</a></span><span class="op">(</span><span class="va">se_swish_1</span><span class="op">)</span><span class="op">)</span></span>
@@ -562,6 +562,18 @@ default; configurable via the <code>fdr_method</code> argument — see
 <code><a href="../reference/rem_mv.html">?rem_mv</a></code>). Use <code>randomP.adjust</code>, not the nominal
 <code>randomP</code>, for feature selection and for functional
 enrichment (see below).</p>
+<p>By default the summary effect is tested with a standard normal (z)
+test. This test can be anti-conservative when only a few studies are
+combined, so <code><a href="../reference/rem_mv.html">rem_mv()</a></code> also accepts
+<code>test = "knha"</code>, the Hartung-Knapp-Sidik-Jonkman (HKSJ)
+adjustment, which rescales the variance of the summary effect and uses a
+t distribution with k − 1 degrees of freedom. We recommend
+<code>test = "knha"</code> once features are measured in about 3 to 5 or
+more studies. With 2 or 3 studies the t distribution has only 1 or 2
+degrees of freedom and almost no feature reaches significance; in that
+case, keep the z test and read it together with the heterogeneity
+statistics (<code>het_*</code>) and the number of contributing
+studies.</p>
 <div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_rem</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rem_mv.html">rem_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
@@ -574,69 +586,27 @@ enrichment (see below).</p>
 <span>  jobname       <span class="op">=</span> <span class="st">"REM_example"</span>,</span>
 <span>  outputfolder  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  draw          <span class="op">=</span> <span class="st">"HTML"</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">##   index  Symbol   Log2FC_1     CI.L_1     CI.R_1       vi_1   Log2FC_2</span></span>
-<span><span class="co">## 1  4795   MXRA5  0.8150851  0.3109324  1.3192377 0.06616251  1.3001104</span></span>
-<span><span class="co">## 2  2166  COL6A6 -1.7480348 -2.5780749 -0.9179947 0.17934364 -0.8388366</span></span>
-<span><span class="co">## 3  2053   CIDEA         NA         NA         NA         NA         NA</span></span>
-<span><span class="co">## 4  7115 SULT1A4  0.9689025  0.5103475  1.4274575 0.05473571  0.7513323</span></span>
-<span><span class="co">## 5   130   ACACB -0.8431142 -1.4708480 -0.2153804 0.10257437 -1.1119841</span></span>
-<span><span class="co">## 6  6528 SLC27A2 -0.6782948 -0.9931027 -0.3634869 0.02579759 -1.8916655</span></span>
-<span><span class="co">##       CI.L_2     CI.R_2       vi_2   Log2FC_3     CI.L_3     CI.R_3        vi_3</span></span>
-<span><span class="co">## 1  0.6603306  1.9398901 0.10654886  1.1895480  0.8401301  1.5389659 0.031781777</span></span>
-<span><span class="co">## 2 -1.3578456 -0.3198277 0.07011930 -1.0300519 -1.4730328 -0.5870710 0.051080819</span></span>
-<span><span class="co">## 3         NA         NA         NA -1.0111528 -1.3226326 -0.6996729 0.025255027</span></span>
-<span><span class="co">## 4  0.4707021  1.0319624 0.02050012         NA         NA         NA          NA</span></span>
-<span><span class="co">## 5 -1.7417389 -0.4822293 0.10323592 -0.5305046 -0.6957455 -0.3652637 0.007107599</span></span>
-<span><span class="co">## 6 -2.6822584 -1.1010726 0.16270229 -1.2126830 -1.6702908 -0.7550753 0.054509799</span></span>
-<span><span class="co">##     Log2FC_4    CI.L_4     CI.R_4      vi_4   Log2FC_5     CI.L_5     CI.R_5</span></span>
-<span><span class="co">## 1  0.2188594 -1.052230  1.4899492 0.4205720  0.8051543  0.1367255  1.4735830</span></span>
-<span><span class="co">## 2 -1.3755263 -2.162453 -0.5885999 0.1611967 -0.7213490 -1.5714484  0.1287505</span></span>
-<span><span class="co">## 3 -1.7991026 -2.918939 -0.6792665 0.3264351 -0.8738120 -1.6373061 -0.1103179</span></span>
-<span><span class="co">## 4         NA        NA         NA        NA         NA         NA         NA</span></span>
-<span><span class="co">## 5 -0.7991042 -1.457868 -0.1403403 0.1129659 -0.5155929 -0.8606782 -0.1705076</span></span>
-<span><span class="co">## 6 -1.3554403 -2.288444 -0.4224370 0.2265970 -1.4905464 -2.5565023 -0.4245905</span></span>
-<span><span class="co">##         vi_5 signcon ntimes randomSummary randomCi.lb randomCi.ub      randomP</span></span>
-<span><span class="co">## 1 0.11630493       5      5     1.0333001   0.7882044   1.2783958 1.420312e-16</span></span>
-<span><span class="co">## 2 0.18811668      -5      5    -1.0649749  -1.3396138  -0.7903361 2.956522e-14</span></span>
-<span><span class="co">## 3 0.15173972      -3      3    -1.0417876  -1.3210774  -0.7624977 2.653168e-13</span></span>
-<span><span class="co">## 4         NA       2      2     0.8106154   0.5712566   1.0499741 3.187477e-11</span></span>
-<span><span class="co">## 5 0.03099851      -5      5    -0.5830624  -0.7212245  -0.4449003 1.324963e-16</span></span>
-<span><span class="co">## 6 0.29577833      -5      5    -1.2207058  -1.6760435  -0.7653680 1.484852e-07</span></span>
-<span><span class="co">##      het_QE    het_QEp   het_QM      het_QMp error randomP.adjust         se</span></span>
-<span><span class="co">## 1  4.179945 0.38220032 68.27752 1.420312e-16 FALSE   3.737313e-13 0.12504883</span></span>
-<span><span class="co">## 2  4.580708 0.33308457 57.76318 2.956522e-14 FALSE   4.667756e-11 0.14012185</span></span>
-<span><span class="co">## 3  1.980047 0.37156797 53.44957 2.653168e-13 FALSE   3.490685e-10 0.14249482</span></span>
-<span><span class="co">## 4  0.629179 0.42765661 44.05825 3.187477e-11 FALSE   2.287450e-08 0.12212181</span></span>
-<span><span class="co">## 5  4.317851 0.36469506 68.41455 1.324963e-16 FALSE   3.737313e-13 0.07049086</span></span>
-<span><span class="co">## 6 11.099093 0.02547263 27.60901 1.484852e-07 FALSE   3.255949e-05 0.23231516</span></span>
-<span><span class="co">##   rank</span></span>
-<span><span class="co">## 1    1</span></span>
-<span><span class="co">## 2    2</span></span>
-<span><span class="co">## 3    3</span></span>
-<span><span class="co">## 4    4</span></span>
-<span><span class="co">## 5    5</span></span>
-<span><span class="co">## 6    6</span></span></code></pre>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">mv_rem</span><span class="op">@</span><span class="va">metaresult</span>, <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">##   Symbol signcon randomSummary  randomSE randomCi.lb randomCi.ub      randomP</span></span>
+<span><span class="co">## 1  MXRA5       5      1.033300 0.1250511   0.7882044   1.2783958 1.420312e-16</span></span>
+<span><span class="co">## 2 COL6A6      -5     -1.064975 0.1401244  -1.3396138  -0.7903361 2.956522e-14</span></span>
+<span><span class="co">## 3  CIDEA      -3     -1.041788 0.1424974  -1.3210774  -0.7624977 2.653168e-13</span></span>
+<span><span class="co">##     het_QE   het_QEp   het_QM      het_QMp error randomP.adjust rank</span></span>
+<span><span class="co">## 1 4.179945 0.3822003 68.27752 1.420312e-16 FALSE   3.737313e-13    1</span></span>
+<span><span class="co">## 2 4.580708 0.3330846 57.76318 2.956522e-14 FALSE   4.667756e-11    2</span></span>
+<span><span class="co">## 3 1.980047 0.3715680 53.44957 2.653168e-13 FALSE   3.490685e-10    3</span></span></code></pre>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">mv_rem</span><span class="op">@</span><span class="va">metaresult</span>, <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">##   Symbol signcon randomSummary randomCi.lb randomCi.ub      randomP   het_QE</span></span>
-<span><span class="co">## 1  MXRA5       5      1.033300   0.7882044   1.2783958 1.420312e-16 4.179945</span></span>
-<span><span class="co">## 2 COL6A6      -5     -1.064975  -1.3396138  -0.7903361 2.956522e-14 4.580708</span></span>
-<span><span class="co">## 3  CIDEA      -3     -1.041788  -1.3210774  -0.7624977 2.653168e-13 1.980047</span></span>
-<span><span class="co">##     het_QEp   het_QM      het_QMp error randomP.adjust rank</span></span>
-<span><span class="co">## 1 0.3822003 68.27752 1.420312e-16 FALSE   3.737313e-13    1</span></span>
-<span><span class="co">## 2 0.3330846 57.76318 2.956522e-14 FALSE   4.667756e-11    2</span></span>
-<span><span class="co">## 3 0.3715680 53.44957 2.653168e-13 FALSE   3.490685e-10    3</span></span></code></pre>
-<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_rem</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/rem_basic-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="GeneExpression_files/figure-html/rem_basic-1.png" class="r-plt" width="100%"></p>
 <div class="section level4">
 <h4 id="labeling-top-features">Labeling top features<a class="anchor" aria-label="anchor" href="#labeling-top-features"></a>
 </h4>
 <p>When <code>label_top_n</code> is used, features are ranked by the
 topconfects <code>rank</code> metric, which balances effect size and
 confidence, rather than by fold-change or p-value alone:</p>
-<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_rem_labeled</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rem_mv.html">rem_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  pcriteria     <span class="op">=</span> <span class="st">"pvalue"</span>,</span>
@@ -650,52 +620,10 @@ confidence, rather than by fold-change or p-value alone:</p>
 <span>  jobname       <span class="op">=</span> <span class="st">"REM_labeled"</span>,</span>
 <span>  outputfolder  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  draw          <span class="op">=</span> <span class="st">"HTML"</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">##   index  Symbol   Log2FC_1     CI.L_1     CI.R_1       vi_1   Log2FC_2</span></span>
-<span><span class="co">## 1  4795   MXRA5  0.8150851  0.3109324  1.3192377 0.06616251  1.3001104</span></span>
-<span><span class="co">## 2  2166  COL6A6 -1.7480348 -2.5780749 -0.9179947 0.17934364 -0.8388366</span></span>
-<span><span class="co">## 3  2053   CIDEA         NA         NA         NA         NA         NA</span></span>
-<span><span class="co">## 4  7115 SULT1A4  0.9689025  0.5103475  1.4274575 0.05473571  0.7513323</span></span>
-<span><span class="co">## 5   130   ACACB -0.8431142 -1.4708480 -0.2153804 0.10257437 -1.1119841</span></span>
-<span><span class="co">## 6  6528 SLC27A2 -0.6782948 -0.9931027 -0.3634869 0.02579759 -1.8916655</span></span>
-<span><span class="co">##       CI.L_2     CI.R_2       vi_2   Log2FC_3     CI.L_3     CI.R_3        vi_3</span></span>
-<span><span class="co">## 1  0.6603306  1.9398901 0.10654886  1.1895480  0.8401301  1.5389659 0.031781777</span></span>
-<span><span class="co">## 2 -1.3578456 -0.3198277 0.07011930 -1.0300519 -1.4730328 -0.5870710 0.051080819</span></span>
-<span><span class="co">## 3         NA         NA         NA -1.0111528 -1.3226326 -0.6996729 0.025255027</span></span>
-<span><span class="co">## 4  0.4707021  1.0319624 0.02050012         NA         NA         NA          NA</span></span>
-<span><span class="co">## 5 -1.7417389 -0.4822293 0.10323592 -0.5305046 -0.6957455 -0.3652637 0.007107599</span></span>
-<span><span class="co">## 6 -2.6822584 -1.1010726 0.16270229 -1.2126830 -1.6702908 -0.7550753 0.054509799</span></span>
-<span><span class="co">##     Log2FC_4    CI.L_4     CI.R_4      vi_4   Log2FC_5     CI.L_5     CI.R_5</span></span>
-<span><span class="co">## 1  0.2188594 -1.052230  1.4899492 0.4205720  0.8051543  0.1367255  1.4735830</span></span>
-<span><span class="co">## 2 -1.3755263 -2.162453 -0.5885999 0.1611967 -0.7213490 -1.5714484  0.1287505</span></span>
-<span><span class="co">## 3 -1.7991026 -2.918939 -0.6792665 0.3264351 -0.8738120 -1.6373061 -0.1103179</span></span>
-<span><span class="co">## 4         NA        NA         NA        NA         NA         NA         NA</span></span>
-<span><span class="co">## 5 -0.7991042 -1.457868 -0.1403403 0.1129659 -0.5155929 -0.8606782 -0.1705076</span></span>
-<span><span class="co">## 6 -1.3554403 -2.288444 -0.4224370 0.2265970 -1.4905464 -2.5565023 -0.4245905</span></span>
-<span><span class="co">##         vi_5 signcon ntimes randomSummary randomCi.lb randomCi.ub      randomP</span></span>
-<span><span class="co">## 1 0.11630493       5      5     1.0333001   0.7882044   1.2783958 1.420312e-16</span></span>
-<span><span class="co">## 2 0.18811668      -5      5    -1.0649749  -1.3396138  -0.7903361 2.956522e-14</span></span>
-<span><span class="co">## 3 0.15173972      -3      3    -1.0417876  -1.3210774  -0.7624977 2.653168e-13</span></span>
-<span><span class="co">## 4         NA       2      2     0.8106154   0.5712566   1.0499741 3.187477e-11</span></span>
-<span><span class="co">## 5 0.03099851      -5      5    -0.5830624  -0.7212245  -0.4449003 1.324963e-16</span></span>
-<span><span class="co">## 6 0.29577833      -5      5    -1.2207058  -1.6760435  -0.7653680 1.484852e-07</span></span>
-<span><span class="co">##      het_QE    het_QEp   het_QM      het_QMp error randomP.adjust         se</span></span>
-<span><span class="co">## 1  4.179945 0.38220032 68.27752 1.420312e-16 FALSE   3.737313e-13 0.12504883</span></span>
-<span><span class="co">## 2  4.580708 0.33308457 57.76318 2.956522e-14 FALSE   4.667756e-11 0.14012185</span></span>
-<span><span class="co">## 3  1.980047 0.37156797 53.44957 2.653168e-13 FALSE   3.490685e-10 0.14249482</span></span>
-<span><span class="co">## 4  0.629179 0.42765661 44.05825 3.187477e-11 FALSE   2.287450e-08 0.12212181</span></span>
-<span><span class="co">## 5  4.317851 0.36469506 68.41455 1.324963e-16 FALSE   3.737313e-13 0.07049086</span></span>
-<span><span class="co">## 6 11.099093 0.02547263 27.60901 1.484852e-07 FALSE   3.255949e-05 0.23231516</span></span>
-<span><span class="co">##   rank</span></span>
-<span><span class="co">## 1    1</span></span>
-<span><span class="co">## 2    2</span></span>
-<span><span class="co">## 3    3</span></span>
-<span><span class="co">## 4    4</span></span>
-<span><span class="co">## 5    5</span></span>
-<span><span class="co">## 6    6</span></span></code></pre>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">mv_rem_labeled</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/rem_labeled-1.png" class="r-plt" alt="" width="100%"></p>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">mv_rem_labeled</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
+<p><img src="GeneExpression_files/figure-html/rem_labeled-1.png" class="r-plt" width="100%"></p>
 </div>
 <div class="section level4">
 <h4 id="forest-plots">Forest plots<a class="anchor" aria-label="anchor" href="#forest-plots"></a>
@@ -705,7 +633,7 @@ confidence interval behind the REM summary for a single feature. Below,
 one consistently <strong>up</strong>-regulated feature
 (<code>MMP9</code>) and one consistently <strong>down</strong>-regulated
 feature (<code>COL6A6</code>):</p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/draw_forest.html">draw_forest</a></span><span class="op">(</span></span>
 <span>  remres        <span class="op">=</span> <span class="va">mv_rem</span>,</span>
 <span>  gene          <span class="op">=</span> <span class="st">"MMP9"</span>,</span>
@@ -717,8 +645,8 @@ feature (<code>COL6A6</code>):</p>
 <span>  outputfolder  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  draw          <span class="op">=</span> <span class="st">"HTML"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/forest_up-1.png" class="r-plt" alt="" width="100%"></p>
-<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<p><img src="GeneExpression_files/figure-html/forest_up-1.png" class="r-plt" width="100%"></p>
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/draw_forest.html">draw_forest</a></span><span class="op">(</span></span>
 <span>  remres        <span class="op">=</span> <span class="va">mv_rem</span>,</span>
 <span>  gene          <span class="op">=</span> <span class="st">"COL6A6"</span>,</span>
@@ -730,7 +658,7 @@ feature (<code>COL6A6</code>):</p>
 <span>  outputfolder  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  draw          <span class="op">=</span> <span class="st">"HTML"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/forest_down-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="GeneExpression_files/figure-html/forest_down-1.png" class="r-plt" width="100%"></p>
 </div>
 </div>
 <div class="section level3">
@@ -792,7 +720,7 @@ studies just because they were tested often:</p>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_vote</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/votecount_mv.html">votecount_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  pcriteria     <span class="op">=</span> <span class="st">"pvalue"</span>,</span>
@@ -814,9 +742,9 @@ studies just because they were tested often:</p>
 <span><span class="co">## 1  ABCC3     1     1     1     1     1    5    5  25   2.Up-regulated</span></span>
 <span><span class="co">## 2  ABHD5    -1    -1    -1    -1    -1    5   -5 -25 0.Down-regulated</span></span>
 <span><span class="co">## 3  ACACB    -1    -1    -1    -1    -1    5   -5 -25 0.Down-regulated</span></span></code></pre>
-<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_vote</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/vote-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="GeneExpression_files/figure-html/vote-1.png" class="r-plt" width="100%"></p>
 <div class="section level4">
 <h4 id="feature-barplot">Feature barplot<a class="anchor" aria-label="anchor" href="#feature-barplot"></a>
 </h4>
@@ -824,9 +752,9 @@ studies just because they were tested often:</p>
 parameter (see <a href="#customizing-your-plots">Customizing your
 plots</a>) and, via <code>mv_vote@featurefreq</code>, also shows the
 inverse cumulative distribution of consistently perturbed features:</p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_vote</span><span class="op">@</span><span class="va">featurefreq</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/featurebar-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="GeneExpression_files/figure-html/featurebar-1.png" class="r-plt" width="100%"></p>
 </div>
 </div>
 <div class="section level3">
@@ -839,7 +767,7 @@ Fisher’s method. As with the REM, the result now also reports
 testing (default Benjamini-Hochberg, configurable via
 <code>fdr_method</code>) — which is what should drive feature selection
 rather than the nominal <code>metap</code>.</p>
-<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_fisher</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/combining_mv.html">combining_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  pcriteria     <span class="op">=</span> <span class="st">"pvalue"</span>,</span>
@@ -858,9 +786,9 @@ rather than the nominal <code>metap</code>.</p>
 <span><span class="co">## 1   MMP9 9.002947e-15 3.912045e-12  1.9693517  27.66076</span></span>
 <span><span class="co">## 2 ACVR1C 3.548802e-20 8.738332e-17 -1.2544105 -24.39818</span></span>
 <span><span class="co">## 3    ANG 5.674270e-26 4.191583e-22 -0.9364936 -23.64280</span></span></code></pre>
-<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_fisher</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/fisher-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="GeneExpression_files/figure-html/fisher-1.png" class="r-plt" width="100%"></p>
 </div>
 <div class="section level3">
 <h3 id="functional-enrichment-enrichment_mv">4. Functional enrichment — <code>enrichment_mv()</code><a class="anchor" aria-label="anchor" href="#functional-enrichment-enrichment_mv"></a>
@@ -871,7 +799,7 @@ manually or downloaded automatically from MSigDB via <a href="https://cran.r-pro
 automatically ranks by the FDR-adjusted <code>randomP.adjust</code> when
 present (falling back to <code>randomP</code> with a message for REM
 results produced by an older package version).</p>
-<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># GO Biological Process (default category = "C5")</span></span>
 <span><span class="va">enrich</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/enrichment_mv.html">enrichment_mv</a></span><span class="op">(</span><span class="va">mv_rem</span>, subcategory <span class="op">=</span> <span class="st">"GO:BP"</span><span class="op">)</span></span>
 <span><span class="va">enrich</span><span class="op">$</span><span class="va">plot</span></span>
@@ -906,11 +834,11 @@ results produced by an older package version).</p>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">enrich_fc</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/enrichment_mv.html">enrichment_mv</a></span><span class="op">(</span><span class="va">mv_rem</span>, ranking <span class="op">=</span> <span class="st">"fc"</span><span class="op">)</span></span>
 <span><span class="va">enrich_sp</span>  <span class="op">&lt;-</span> <span class="fu"><a href="../reference/enrichment_mv.html">enrichment_mv</a></span><span class="op">(</span><span class="va">mv_rem</span>, ranking <span class="op">=</span> <span class="st">"signed_p"</span><span class="op">)</span></span>
 <span><span class="va">enrich_wfc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/enrichment_mv.html">enrichment_mv</a></span><span class="op">(</span><span class="va">mv_rem</span>, ranking <span class="op">=</span> <span class="st">"weighted_fc"</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">enrich</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/enrichment_mv.html">enrichment_mv</a></span><span class="op">(</span></span>
 <span>  <span class="va">mv_rem</span>,</span>
 <span>  category            <span class="op">=</span> <span class="st">"C5"</span>,</span>
@@ -924,7 +852,7 @@ results produced by an older package version).</p>
 <span><span class="op">)</span></span>
 <span><span class="va">enrich</span><span class="op">$</span><span class="va">plot</span></span></code></pre></div>
 <p>Custom gene sets are also supported directly:</p>
-<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">my_pathways</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  <span class="st">"INFLAMMATION"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"IL6"</span>, <span class="st">"TNF"</span>, <span class="st">"IL1B"</span>, <span class="st">"CXCL8"</span>, <span class="st">"CCL2"</span><span class="op">)</span>,</span>
 <span>  <span class="st">"ANGIOGENESIS"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"VEGFA"</span>, <span class="st">"FLT1"</span>, <span class="st">"KDR"</span>, <span class="st">"ANGPT1"</span><span class="op">)</span>,</span>
@@ -944,7 +872,7 @@ fold-change, a p-value, and a confidence interval. This section
 simulates four Illumina 450k datasets following the format of
 <code>limma</code>’s differential methylation output, to show the full
 workflow end to end.</p>
-<div class="sourceCode" id="cb41"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb37"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">IlluminaHumanMethylation450kanno.ilmn12.hg19</span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://tibble.tidyverse.org/" class="external-link">tibble</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://tidyr.tidyverse.org" class="external-link">tidyr</a></span><span class="op">)</span></span>
@@ -952,7 +880,7 @@ workflow end to end.</p>
 <p>For instructive purposes we use a subset of the 450k probe IDs (the
 first 1000) to generate simulated per-probe results across 4
 datasets:</p>
-<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb38"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ann450k</span>    <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/minfi/man/getAnnotation.html" class="external-link">getAnnotation</a></span><span class="op">(</span><span class="va">IlluminaHumanMethylation450kanno.ilmn12.hg19</span><span class="op">)</span></span>
 <span><span class="va">ann450k_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">ann450k</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
 <span>  <span class="fu"><a href="https://tibble.tidyverse.org/reference/rownames.html" class="external-link">rownames_to_column</a></span><span class="op">(</span>var <span class="op">=</span> <span class="st">"Probe_ID"</span><span class="op">)</span></span>
@@ -974,7 +902,7 @@ datasets:</p>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">simulatedResults</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #949494;"># A tibble: 6 × 9</span></span></span>
+<pre><code><span><span class="co">## <span style="color: #949494;"># A tibble: 6 x 9</span></span></span>
 <span><span class="co">##   dataset   probes      logFC AveExpr      t P.Value adj.P.Val     B deltaBeta</span></span>
 <span><span class="co">##   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">## <span style="color: #BCBCBC;">1</span> dataset_1 cg00050873 -<span style="color: #BB0000;">1.83</span>   -<span style="color: #BB0000;">0.491</span> -<span style="color: #BB0000;">0.836</span>   0.434     0.976 -<span style="color: #BB0000;">4.43</span>   -<span style="color: #BB0000;">0.121</span> </span></span>
@@ -990,7 +918,7 @@ approximate the 95% CI as <code>logFC ± 1.96 * SE</code> — exactly the
 same relationship used for <code><a href="../reference/prepare_swish.html">prepare_swish()</a></code> and
 <code><a href="../reference/prepare_geo2r.html">prepare_geo2r()</a></code> above. Results are then split by dataset
 into a named list, <code>meta_input</code>:</p>
-<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">meta_input</span> <span class="op">&lt;-</span> <span class="va">simulatedResults</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/NA.html" class="external-link">is.na</a></span><span class="op">(</span><span class="va">t</span><span class="op">)</span> <span class="op">&amp;</span> <span class="va">t</span> <span class="op">!=</span> <span class="fl">0</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span></span>
@@ -1011,7 +939,7 @@ into a named list, <code>meta_input</code>:</p>
 <span><span class="co">##  $ dataset_4:'data.frame':   1000 obs. of  6 variables:</span></span></code></pre>
 <p>Once formatted, all three MetaVolcanoR strategies apply exactly as
 with gene-level data:</p>
-<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_rem_meth</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rem_mv.html">rem_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">meta_input</span>,</span>
 <span>  pcriteria     <span class="op">=</span> <span class="st">"P.Value"</span>,</span>
@@ -1024,46 +952,11 @@ with gene-level data:</p>
 <span>  jobname       <span class="op">=</span> <span class="st">"REM_methylation"</span>,</span>
 <span>  outputfolder  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  draw          <span class="op">=</span> <span class="st">"HTML"</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">##   index     probes    logFC_1      CI.L_1     CI.R_1         vi_1    logFC_2</span></span>
-<span><span class="co">## 1   569 cg04765675  0.7815341 -26.9654056 28.5284739 200.40937763  0.9268912</span></span>
-<span><span class="co">## 2   316 cg02875834  1.0074911   0.4976544  1.5173277   0.06766280  1.4005463</span></span>
-<span><span class="co">## 3   327 cg02932805  1.3094563   0.7286222  1.8902904   0.08781973 -2.3525485</span></span>
-<span><span class="co">## 4   451 cg03962769 -0.7923792  -1.2610659 -0.3236925   0.05718118 -0.7637507</span></span>
-<span><span class="co">## 5     2 cg00011200 -1.0667369  -2.3568037  0.2233300   0.43322377  0.5516182</span></span>
-<span><span class="co">## 6   806 cg06443675 -0.8071532 -12.4660731 10.8517666  35.38380161 -0.8318084</span></span>
-<span><span class="co">##      CI.L_2     CI.R_2        vi_2    logFC_3    CI.L_3     CI.R_3       vi_3</span></span>
-<span><span class="co">## 1 -2.147915  4.0016975  2.46106679 -1.9837808 -2.609256 -1.3583059 0.10183749</span></span>
-<span><span class="co">## 2  0.662704  2.1383886  0.14171472  1.8967413  0.978854  2.8146286 0.21931412</span></span>
-<span><span class="co">## 3 -7.457415  2.7523177  6.78354305  0.8283869 -1.655747  3.3125210 1.60634173</span></span>
-<span><span class="co">## 4 -1.070311 -0.4571901  0.02446361 -1.1845005 -3.880508  1.5115068 1.89203859</span></span>
-<span><span class="co">## 5 -6.548362  7.6515983 13.12206308 -1.0007705 -1.386479 -0.6150615 0.03872642</span></span>
-<span><span class="co">## 6 -1.120699 -0.5429180  0.02172472 -0.7039417 -2.851169  1.4432853 1.20017270</span></span>
-<span><span class="co">##      logFC_4      CI.L_4     CI.R_4      vi_4 signcon ntimes randomSummary</span></span>
-<span><span class="co">## 1 -1.9217914 -3.09542395 -0.7481589 0.3585520       0      4    -1.8786052</span></span>
-<span><span class="co">## 2  0.8038212 -0.12520414  1.7328465 0.2246689       4      4     1.2117344</span></span>
-<span><span class="co">## 3  1.5960039  0.05532335  3.1366845 0.6178927       2      4     1.2821919</span></span>
-<span><span class="co">## 4 -0.7344246 -6.68179864  5.2129495 9.2074288      -4      4    -0.7759511</span></span>
-<span><span class="co">## 5  0.8742309 -1.94121201  3.6896738 2.0633899       0      4    -0.9702827</span></span>
-<span><span class="co">## 6 -0.5571805 -1.50026909  0.3859082 0.2315223      -4      4    -0.8065518</span></span>
-<span><span class="co">##   randomCi.lb randomCi.ub      randomP     het_QE   het_QEp   het_QM</span></span>
-<span><span class="co">## 1  -2.4217863  -1.3354242 1.213588e-11 3.34726359 0.3411184 45.94921</span></span>
-<span><span class="co">## 2   0.8296784   1.5937904 5.091762e-10 3.74360631 0.2905142 38.64177</span></span>
-<span><span class="co">## 3   0.7541098   1.8102739 1.947233e-06 2.24360250 0.5234112 22.64641</span></span>
-<span><span class="co">## 4  -1.0311114  -0.5207909 2.517479e-09 0.09920998 0.9919321 35.52539</span></span>
-<span><span class="co">## 5  -1.3361916  -0.6043737 2.022622e-07 1.87084197 0.5996416 27.01137</span></span>
-<span><span class="co">## 6  -1.0804351  -0.5326686 7.840685e-09 0.30673184 0.9587575 33.31423</span></span>
-<span><span class="co">##        het_QMp error randomP.adjust        se rank</span></span>
-<span><span class="co">## 1 1.213588e-11 FALSE   1.213588e-08 0.2771332    1</span></span>
-<span><span class="co">## 2 5.091762e-10 FALSE   1.697254e-07 0.1949265    2</span></span>
-<span><span class="co">## 3 1.947233e-06 FALSE   1.390881e-04 0.2694296    3</span></span>
-<span><span class="co">## 4 2.517479e-09 FALSE   6.293697e-07 0.1301838    4</span></span>
-<span><span class="co">## 5 2.022622e-07 FALSE   2.889461e-05 0.1866883    5</span></span>
-<span><span class="co">## 6 7.840685e-09 FALSE   1.568137e-06 0.1397364    6</span></span></code></pre>
-<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">mv_rem_meth</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/meth_rem-1.png" class="r-plt" alt="" width="100%"></p>
-<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">mv_rem_meth</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
+<p><img src="GeneExpression_files/figure-html/meth_rem-1.png" class="r-plt" width="100%"></p>
+<div class="sourceCode" id="cb43"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_vote_meth</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/votecount_mv.html">votecount_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">meta_input</span>,</span>
 <span>  pcriteria     <span class="op">=</span> <span class="st">"P.Value"</span>,</span>
@@ -1081,8 +974,8 @@ with gene-level data:</p>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">mv_vote_meth</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/meth_vote-1.png" class="r-plt" alt="" width="100%"></p>
-<div class="sourceCode" id="cb50"><pre class="downlit sourceCode r">
+<p><img src="GeneExpression_files/figure-html/meth_vote-1.png" class="r-plt" width="100%"></p>
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mv_fisher_meth</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/combining_mv.html">combining_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">meta_input</span>,</span>
 <span>  pcriteria     <span class="op">=</span> <span class="st">"P.Value"</span>,</span>
@@ -1097,7 +990,7 @@ with gene-level data:</p>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">mv_fisher_meth</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/meth_fisher-1.png" class="r-plt" alt="" width="100%"></p>
+<p><img src="GeneExpression_files/figure-html/meth_fisher-1.png" class="r-plt" width="100%"></p>
 <p>Since
 <code>getAnnotation(IlluminaHumanMethylation450kanno.ilmn12.hg19)</code>
 also retrieves probe metadata — which genomic feature each probe
@@ -1142,7 +1035,7 @@ legend</li>
 <div class="section level4">
 <h4 id="example-1-custom-colors-and-feature-labels">Example 1: custom colors and feature labels<a class="anchor" aria-label="anchor" href="#example-1-custom-colors-and-feature-labels"></a>
 </h4>
-<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">meta_custom</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rem_mv.html">rem_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  metathr       <span class="op">=</span> <span class="fl">0.01</span>,</span>
@@ -1154,57 +1047,15 @@ legend</li>
 <span>  label_size    <span class="op">=</span> <span class="fl">4</span>,</span>
 <span>  plot_title    <span class="op">=</span> <span class="st">"REM Meta-Analysis - Custom Colors"</span>,</span>
 <span>  show_legend   <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">##   index  Symbol   Log2FC_1     CI.L_1     CI.R_1       vi_1   Log2FC_2</span></span>
-<span><span class="co">## 1  4795   MXRA5  0.8150851  0.3109324  1.3192377 0.06616251  1.3001104</span></span>
-<span><span class="co">## 2  2166  COL6A6 -1.7480348 -2.5780749 -0.9179947 0.17934364 -0.8388366</span></span>
-<span><span class="co">## 3  2053   CIDEA         NA         NA         NA         NA         NA</span></span>
-<span><span class="co">## 4  7115 SULT1A4  0.9689025  0.5103475  1.4274575 0.05473571  0.7513323</span></span>
-<span><span class="co">## 5   130   ACACB -0.8431142 -1.4708480 -0.2153804 0.10257437 -1.1119841</span></span>
-<span><span class="co">## 6  6528 SLC27A2 -0.6782948 -0.9931027 -0.3634869 0.02579759 -1.8916655</span></span>
-<span><span class="co">##       CI.L_2     CI.R_2       vi_2   Log2FC_3     CI.L_3     CI.R_3        vi_3</span></span>
-<span><span class="co">## 1  0.6603306  1.9398901 0.10654886  1.1895480  0.8401301  1.5389659 0.031781777</span></span>
-<span><span class="co">## 2 -1.3578456 -0.3198277 0.07011930 -1.0300519 -1.4730328 -0.5870710 0.051080819</span></span>
-<span><span class="co">## 3         NA         NA         NA -1.0111528 -1.3226326 -0.6996729 0.025255027</span></span>
-<span><span class="co">## 4  0.4707021  1.0319624 0.02050012         NA         NA         NA          NA</span></span>
-<span><span class="co">## 5 -1.7417389 -0.4822293 0.10323592 -0.5305046 -0.6957455 -0.3652637 0.007107599</span></span>
-<span><span class="co">## 6 -2.6822584 -1.1010726 0.16270229 -1.2126830 -1.6702908 -0.7550753 0.054509799</span></span>
-<span><span class="co">##     Log2FC_4    CI.L_4     CI.R_4      vi_4   Log2FC_5     CI.L_5     CI.R_5</span></span>
-<span><span class="co">## 1  0.2188594 -1.052230  1.4899492 0.4205720  0.8051543  0.1367255  1.4735830</span></span>
-<span><span class="co">## 2 -1.3755263 -2.162453 -0.5885999 0.1611967 -0.7213490 -1.5714484  0.1287505</span></span>
-<span><span class="co">## 3 -1.7991026 -2.918939 -0.6792665 0.3264351 -0.8738120 -1.6373061 -0.1103179</span></span>
-<span><span class="co">## 4         NA        NA         NA        NA         NA         NA         NA</span></span>
-<span><span class="co">## 5 -0.7991042 -1.457868 -0.1403403 0.1129659 -0.5155929 -0.8606782 -0.1705076</span></span>
-<span><span class="co">## 6 -1.3554403 -2.288444 -0.4224370 0.2265970 -1.4905464 -2.5565023 -0.4245905</span></span>
-<span><span class="co">##         vi_5 signcon ntimes randomSummary randomCi.lb randomCi.ub      randomP</span></span>
-<span><span class="co">## 1 0.11630493       5      5     1.0333001   0.7882044   1.2783958 1.420312e-16</span></span>
-<span><span class="co">## 2 0.18811668      -5      5    -1.0649749  -1.3396138  -0.7903361 2.956522e-14</span></span>
-<span><span class="co">## 3 0.15173972      -3      3    -1.0417876  -1.3210774  -0.7624977 2.653168e-13</span></span>
-<span><span class="co">## 4         NA       2      2     0.8106154   0.5712566   1.0499741 3.187477e-11</span></span>
-<span><span class="co">## 5 0.03099851      -5      5    -0.5830624  -0.7212245  -0.4449003 1.324963e-16</span></span>
-<span><span class="co">## 6 0.29577833      -5      5    -1.2207058  -1.6760435  -0.7653680 1.484852e-07</span></span>
-<span><span class="co">##      het_QE    het_QEp   het_QM      het_QMp error randomP.adjust         se</span></span>
-<span><span class="co">## 1  4.179945 0.38220032 68.27752 1.420312e-16 FALSE   3.737313e-13 0.12504883</span></span>
-<span><span class="co">## 2  4.580708 0.33308457 57.76318 2.956522e-14 FALSE   4.667756e-11 0.14012185</span></span>
-<span><span class="co">## 3  1.980047 0.37156797 53.44957 2.653168e-13 FALSE   3.490685e-10 0.14249482</span></span>
-<span><span class="co">## 4  0.629179 0.42765661 44.05825 3.187477e-11 FALSE   2.287450e-08 0.12212181</span></span>
-<span><span class="co">## 5  4.317851 0.36469506 68.41455 1.324963e-16 FALSE   3.737313e-13 0.07049086</span></span>
-<span><span class="co">## 6 11.099093 0.02547263 27.60901 1.484852e-07 FALSE   3.255949e-05 0.23231516</span></span>
-<span><span class="co">##   rank</span></span>
-<span><span class="co">## 1    1</span></span>
-<span><span class="co">## 2    2</span></span>
-<span><span class="co">## 3    3</span></span>
-<span><span class="co">## 4    4</span></span>
-<span><span class="co">## 5    5</span></span>
-<span><span class="co">## 6    6</span></span></code></pre>
-<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">meta_custom</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
-<p><img src="GeneExpression_files/figure-html/custom_1-1.png" class="r-plt" alt="" width="100%"></p>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">meta_custom</span><span class="op">@</span><span class="va">MetaVolcano</span></span></code></pre></div>
+<p><img src="GeneExpression_files/figure-html/custom_1-1.png" class="r-plt" width="100%"></p>
 </div>
 <div class="section level4">
 <h4 id="example-2-highlighting-top-features-automatically">Example 2: highlighting top features automatically<a class="anchor" aria-label="anchor" href="#example-2-highlighting-top-features-automatically"></a>
 </h4>
-<div class="sourceCode" id="cb54"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb46"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">meta_vote_labeled</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/votecount_mv.html">votecount_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  pvalue        <span class="op">=</span> <span class="fl">0.05</span>,</span>
@@ -1223,7 +1074,7 @@ legend</li>
 <div class="section level4">
 <h4 id="example-3-publication-ready-figures">Example 3: publication-ready figures<a class="anchor" aria-label="anchor" href="#example-3-publication-ready-figures"></a>
 </h4>
-<div class="sourceCode" id="cb55"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb47"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">meta_publication</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/combining_mv.html">combining_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  metafc        <span class="op">=</span> <span class="st">"Median"</span>,</span>
@@ -1244,7 +1095,7 @@ legend</li>
 <div class="section level4">
 <h4 id="example-4-customizing-forest-plots">Example 4: customizing forest plots<a class="anchor" aria-label="anchor" href="#example-4-customizing-forest-plots"></a>
 </h4>
-<div class="sourceCode" id="cb56"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb48"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/draw_forest.html">draw_forest</a></span><span class="op">(</span></span>
 <span>  remres        <span class="op">=</span> <span class="va">mv_rem</span>,</span>
 <span>  gene          <span class="op">=</span> <span class="st">"MMP9"</span>,</span>
@@ -1266,7 +1117,7 @@ legend</li>
 <div class="section level3">
 <h3 id="color-scheme-examples">Color scheme examples<a class="anchor" aria-label="anchor" href="#color-scheme-examples"></a>
 </h3>
-<div class="sourceCode" id="cb57"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb49"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Professional/conservative</span></span>
 <span><span class="va">colors_professional</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>low <span class="op">=</span> <span class="st">"blue"</span>, mid <span class="op">=</span> <span class="st">"white"</span>, high <span class="op">=</span> <span class="st">"red"</span>, na <span class="op">=</span> <span class="st">"gray80"</span><span class="op">)</span></span>
 <span></span>
@@ -1286,7 +1137,7 @@ legend</li>
 <span><span class="op">)</span></span></code></pre></div>
 <p>For vote-counting and combining, provide a 3-color vector instead
 (down, neutral, up):</p>
-<div class="sourceCode" id="cb58"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb50"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">custom_colors</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"navyblue"</span>, <span class="st">"gray85"</span>, <span class="st">"darkred"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">meta_vote</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/votecount_mv.html">votecount_mv</a></span><span class="op">(</span></span>
@@ -1298,7 +1149,7 @@ legend</li>
 <div class="section level3">
 <h3 id="combining-multiple-customizations">Combining multiple customizations<a class="anchor" aria-label="anchor" href="#combining-multiple-customizations"></a>
 </h3>
-<div class="sourceCode" id="cb59"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">meta_final</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rem_mv.html">rem_mv</a></span><span class="op">(</span></span>
 <span>  diffexp       <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  metathr       <span class="op">=</span> <span class="fl">0.01</span>,</span>
@@ -1348,7 +1199,7 @@ journal requirements.</li>
 <div class="section level3">
 <h3 id="saving-plots-separately">Saving plots separately<a class="anchor" aria-label="anchor" href="#saving-plots-separately"></a>
 </h3>
-<div class="sourceCode" id="cb60"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb52"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">meta_result</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rem_mv.html">rem_mv</a></span><span class="op">(</span></span>
 <span>  diffexp      <span class="op">=</span> <span class="va">diffexplist</span>,</span>
 <span>  draw         <span class="op">=</span> <span class="st">"HTML"</span>,  <span class="co"># or "PDF"</span></span>
@@ -1359,124 +1210,128 @@ journal requirements.</li>
 <span><span class="co"># The plot is automatically saved to outputfolder.</span></span>
 <span><span class="co"># HTML: interactive plot you can explore in a browser.</span></span>
 <span><span class="co"># PDF: publication-ready vector graphics.</span></span></code></pre></div>
-<div class="sourceCode" id="cb61"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/sessionInfo.html" class="external-link">sessionInfo</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## R version 4.4.1 (2024-06-14 ucrt)</span></span>
-<span><span class="co">## Platform: x86_64-w64-mingw32/x64</span></span>
-<span><span class="co">## Running under: Windows 11 x64 (build 26200)</span></span>
+<pre><code><span><span class="co">## R version 4.3.3 (2024-02-29)</span></span>
+<span><span class="co">## Platform: x86_64-pc-linux-gnu (64-bit)</span></span>
+<span><span class="co">## Running under: Ubuntu 24.04.5 LTS</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Matrix products: default</span></span>
-<span><span class="co">## </span></span>
+<span><span class="co">## BLAS:   /usr/lib/x86_64-linux-gnu/blas/libblas.so.3.12.0 </span></span>
+<span><span class="co">## LAPACK: /usr/lib/x86_64-linux-gnu/lapack/liblapack.so.3.12.0</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## locale:</span></span>
-<span><span class="co">## [1] LC_COLLATE=Portuguese_Brazil.utf8  LC_CTYPE=Portuguese_Brazil.utf8   </span></span>
-<span><span class="co">## [3] LC_MONETARY=Portuguese_Brazil.utf8 LC_NUMERIC=C                      </span></span>
-<span><span class="co">## [5] LC_TIME=Portuguese_Brazil.utf8    </span></span>
+<span><span class="co">## [1] C</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## time zone: America/Sao_Paulo</span></span>
-<span><span class="co">## tzcode source: internal</span></span>
+<span><span class="co">## tzcode source: system (glibc)</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## attached base packages:</span></span>
 <span><span class="co">## [1] parallel  stats4    stats     graphics  grDevices utils     datasets </span></span>
 <span><span class="co">## [8] methods   base     </span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## other attached packages:</span></span>
-<span><span class="co">##  [1] purrr_1.2.2                                       </span></span>
-<span><span class="co">##  [2] tidyr_1.3.2                                       </span></span>
-<span><span class="co">##  [3] tibble_3.3.1                                      </span></span>
+<span><span class="co">##  [1] purrr_1.0.2                                       </span></span>
+<span><span class="co">##  [2] tidyr_1.3.1                                       </span></span>
+<span><span class="co">##  [3] tibble_3.2.1                                      </span></span>
 <span><span class="co">##  [4] IlluminaHumanMethylation450kanno.ilmn12.hg19_0.6.1</span></span>
-<span><span class="co">##  [5] minfi_1.52.1                                      </span></span>
-<span><span class="co">##  [6] bumphunter_1.48.0                                 </span></span>
-<span><span class="co">##  [7] locfit_1.5-9.12                                   </span></span>
+<span><span class="co">##  [5] minfi_1.48.0                                      </span></span>
+<span><span class="co">##  [6] bumphunter_1.44.0                                 </span></span>
+<span><span class="co">##  [7] locfit_1.5-9.8                                    </span></span>
 <span><span class="co">##  [8] iterators_1.0.14                                  </span></span>
 <span><span class="co">##  [9] foreach_1.5.2                                     </span></span>
-<span><span class="co">## [10] Biostrings_2.74.1                                 </span></span>
-<span><span class="co">## [11] XVector_0.46.0                                    </span></span>
-<span><span class="co">## [12] SummarizedExperiment_1.36.0                       </span></span>
-<span><span class="co">## [13] Biobase_2.66.0                                    </span></span>
-<span><span class="co">## [14] MatrixGenerics_1.18.1                             </span></span>
-<span><span class="co">## [15] matrixStats_1.5.0                                 </span></span>
-<span><span class="co">## [16] GenomicRanges_1.58.0                              </span></span>
-<span><span class="co">## [17] GenomeInfoDb_1.42.3                               </span></span>
-<span><span class="co">## [18] IRanges_2.40.1                                    </span></span>
-<span><span class="co">## [19] S4Vectors_0.44.0                                  </span></span>
-<span><span class="co">## [20] BiocGenerics_0.52.0                               </span></span>
-<span><span class="co">## [21] ggplot2_4.0.3                                     </span></span>
+<span><span class="co">## [10] Biostrings_2.70.2                                 </span></span>
+<span><span class="co">## [11] XVector_0.42.0                                    </span></span>
+<span><span class="co">## [12] SummarizedExperiment_1.32.0                       </span></span>
+<span><span class="co">## [13] Biobase_2.62.0                                    </span></span>
+<span><span class="co">## [14] MatrixGenerics_1.14.0                             </span></span>
+<span><span class="co">## [15] matrixStats_1.2.0                                 </span></span>
+<span><span class="co">## [16] GenomicRanges_1.54.1                              </span></span>
+<span><span class="co">## [17] GenomeInfoDb_1.38.6                               </span></span>
+<span><span class="co">## [18] IRanges_2.36.0                                    </span></span>
+<span><span class="co">## [19] S4Vectors_0.40.2                                  </span></span>
+<span><span class="co">## [20] BiocGenerics_0.48.1                               </span></span>
+<span><span class="co">## [21] ggplot2_3.4.4                                     </span></span>
 <span><span class="co">## [22] dplyr_1.2.1                                       </span></span>
-<span><span class="co">## [23] MetaVolcanoR_1.0.2                                </span></span>
+<span><span class="co">## [23] MetaVolcanoR_1.0.3                                </span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## loaded via a namespace (and not attached):</span></span>
-<span><span class="co">##   [1] splines_4.4.1             BiocIO_1.16.0            </span></span>
-<span><span class="co">##   [3] bitops_1.0-9              preprocessCore_1.68.0    </span></span>
-<span><span class="co">##   [5] XML_3.99-0.23             lifecycle_1.0.5          </span></span>
-<span><span class="co">##   [7] Rdpack_2.6.6              lattice_0.22-6           </span></span>
-<span><span class="co">##   [9] MASS_7.3-60.2             base64_2.0.2             </span></span>
-<span><span class="co">##  [11] scrime_1.3.7              crosstalk_1.2.2          </span></span>
-<span><span class="co">##  [13] magrittr_2.0.4            limma_3.62.2             </span></span>
-<span><span class="co">##  [15] metafor_5.0-1             plotly_4.12.0            </span></span>
-<span><span class="co">##  [17] sass_0.4.10               rmarkdown_2.31           </span></span>
-<span><span class="co">##  [19] plotrix_3.8-14            jquerylib_0.1.4          </span></span>
-<span><span class="co">##  [21] yaml_2.3.12               qqconf_1.3.2             </span></span>
-<span><span class="co">##  [23] otel_0.2.0                sn_2.1.3                 </span></span>
-<span><span class="co">##  [25] doRNG_1.8.6.3             askpass_1.2.1            </span></span>
-<span><span class="co">##  [27] cowplot_1.2.0             DBI_1.3.0                </span></span>
-<span><span class="co">##  [29] RColorBrewer_1.1-3        multcomp_1.4-30          </span></span>
-<span><span class="co">##  [31] abind_1.4-8               zlibbioc_1.52.0          </span></span>
-<span><span class="co">##  [33] quadprog_1.5-8            RCurl_1.98-1.18          </span></span>
-<span><span class="co">##  [35] TH.data_1.1-5             sandwich_3.1-1           </span></span>
-<span><span class="co">##  [37] GenomeInfoDbData_1.2.13   ggrepel_0.9.8            </span></span>
-<span><span class="co">##  [39] rentrez_1.2.4             genefilter_1.88.0        </span></span>
-<span><span class="co">##  [41] TFisher_0.2.0             annotate_1.84.0          </span></span>
-<span><span class="co">##  [43] pkgdown_2.2.0             DelayedMatrixStats_1.28.1</span></span>
-<span><span class="co">##  [45] codetools_0.2-20          DelayedArray_0.32.0      </span></span>
-<span><span class="co">##  [47] xml2_1.5.2                tidyselect_1.2.1         </span></span>
-<span><span class="co">##  [49] UCSC.utils_1.2.0          farver_2.1.2             </span></span>
-<span><span class="co">##  [51] beanplot_1.3.1            illuminaio_0.48.0        </span></span>
-<span><span class="co">##  [53] mathjaxr_2.0-0            GenomicAlignments_1.42.0 </span></span>
-<span><span class="co">##  [55] jsonlite_2.0.0            multtest_2.62.0          </span></span>
-<span><span class="co">##  [57] survival_3.6-4            systemfonts_1.3.2        </span></span>
-<span><span class="co">##  [59] tools_4.4.1               ragg_1.5.2               </span></span>
-<span><span class="co">##  [61] Rcpp_1.1.1                glue_1.8.0               </span></span>
-<span><span class="co">##  [63] mnormt_2.1.2              SparseArray_1.6.2        </span></span>
-<span><span class="co">##  [65] xfun_0.57                 metap_1.14               </span></span>
-<span><span class="co">##  [67] HDF5Array_1.34.0          withr_3.0.3              </span></span>
-<span><span class="co">##  [69] numDeriv_2016.8-1.1       fastmap_1.2.0            </span></span>
-<span><span class="co">##  [71] rhdf5filters_1.18.1       openssl_2.4.0            </span></span>
-<span><span class="co">##  [73] digest_0.6.35             R6_2.6.1                 </span></span>
-<span><span class="co">##  [75] textshaping_1.0.5         colorspace_2.1-2         </span></span>
-<span><span class="co">##  [77] RSQLite_2.4.6             utf8_1.2.6               </span></span>
-<span><span class="co">##  [79] generics_0.1.4            data.table_1.18.2.1      </span></span>
-<span><span class="co">##  [81] rtracklayer_1.66.0        httr_1.4.8               </span></span>
-<span><span class="co">##  [83] htmlwidgets_1.6.4         S4Arrays_1.6.0           </span></span>
-<span><span class="co">##  [85] pkgconfig_2.0.3           gtable_0.3.6             </span></span>
-<span><span class="co">##  [87] blob_1.3.0                S7_0.2.1                 </span></span>
-<span><span class="co">##  [89] siggenes_1.80.0           htmltools_0.5.8.1        </span></span>
-<span><span class="co">##  [91] scales_1.4.0              png_0.1-9                </span></span>
-<span><span class="co">##  [93] knitr_1.51                tzdb_0.5.0               </span></span>
-<span><span class="co">##  [95] rjson_0.2.23              nlme_3.1-164             </span></span>
-<span><span class="co">##  [97] curl_7.0.0                zoo_1.8-15               </span></span>
-<span><span class="co">##  [99] cachem_1.1.0              rhdf5_2.50.2             </span></span>
-<span><span class="co">## [101] metadat_1.6-0             AnnotationDbi_1.68.0     </span></span>
-<span><span class="co">## [103] restfulr_0.0.16           desc_1.4.3               </span></span>
-<span><span class="co">## [105] GEOquery_2.74.0           pillar_1.11.1            </span></span>
-<span><span class="co">## [107] grid_4.4.1                reshape_0.8.10           </span></span>
-<span><span class="co">## [109] vctrs_0.7.1               xtable_1.8-8             </span></span>
-<span><span class="co">## [111] evaluate_1.0.5            readr_2.2.0              </span></span>
-<span><span class="co">## [113] GenomicFeatures_1.58.0    mvtnorm_1.3-5            </span></span>
-<span><span class="co">## [115] cli_3.6.2                 compiler_4.4.1           </span></span>
-<span><span class="co">## [117] Rsamtools_2.22.0          rlang_1.2.0              </span></span>
-<span><span class="co">## [119] crayon_1.5.3              rngtools_1.5.2           </span></span>
-<span><span class="co">## [121] mutoss_0.1-14             labeling_0.4.3           </span></span>
-<span><span class="co">## [123] nor1mix_1.3-3             mclust_6.1.3             </span></span>
-<span><span class="co">## [125] plyr_1.8.9                fs_2.1.0                 </span></span>
-<span><span class="co">## [127] viridisLite_0.4.3         BiocParallel_1.40.0      </span></span>
-<span><span class="co">## [129] assertthat_0.2.1          topconfects_1.22.0       </span></span>
-<span><span class="co">## [131] lazyeval_0.2.3            Matrix_1.7-0             </span></span>
-<span><span class="co">## [133] hms_1.1.4                 sparseMatrixStats_1.18.0 </span></span>
-<span><span class="co">## [135] bit64_4.6.0-1             Rhdf5lib_1.28.0          </span></span>
-<span><span class="co">## [137] KEGGREST_1.46.0           statmod_1.5.1            </span></span>
-<span><span class="co">## [139] rbibutils_2.4.1           memoise_2.0.1            </span></span>
-<span><span class="co">## [141] bslib_0.11.0              bit_4.6.0</span></span></code></pre>
+<span><span class="co">##   [1] splines_4.3.3             BiocIO_1.12.0            </span></span>
+<span><span class="co">##   [3] bitops_1.0-7              filelock_1.0.3           </span></span>
+<span><span class="co">##   [5] preprocessCore_1.64.0     XML_3.99-0.16.1          </span></span>
+<span><span class="co">##   [7] lifecycle_1.0.5           Rdpack_2.6               </span></span>
+<span><span class="co">##   [9] lattice_0.22-5            MASS_7.3-60.0.1          </span></span>
+<span><span class="co">##  [11] base64_2.0.2              crosstalk_1.2.1          </span></span>
+<span><span class="co">##  [13] scrime_1.3.7              magrittr_2.0.3           </span></span>
+<span><span class="co">##  [15] limma_3.58.1              metafor_4.4-0            </span></span>
+<span><span class="co">##  [17] plotly_4.10.4             sass_0.4.8               </span></span>
+<span><span class="co">##  [19] rmarkdown_2.27            plotrix_3.8-4            </span></span>
+<span><span class="co">##  [21] jquerylib_0.1.4           yaml_2.3.10              </span></span>
+<span><span class="co">##  [23] qqconf_1.3.2              otel_0.3.0               </span></span>
+<span><span class="co">##  [25] sn_2.1.1                  doRNG_1.8.6              </span></span>
+<span><span class="co">##  [27] askpass_1.2.0             cowplot_1.1.3            </span></span>
+<span><span class="co">##  [29] DBI_1.2.2                 RColorBrewer_1.1-3       </span></span>
+<span><span class="co">##  [31] multcomp_1.4-25           abind_1.4-5              </span></span>
+<span><span class="co">##  [33] zlibbioc_1.48.0           quadprog_1.5-8           </span></span>
+<span><span class="co">##  [35] RCurl_1.98-1.14           TH.data_1.1-2            </span></span>
+<span><span class="co">##  [37] sandwich_3.1-0            rappdirs_0.3.3           </span></span>
+<span><span class="co">##  [39] GenomeInfoDbData_1.2.11   ggrepel_0.9.5            </span></span>
+<span><span class="co">##  [41] genefilter_1.84.0         TFisher_0.2.0            </span></span>
+<span><span class="co">##  [43] annotate_1.80.0           pkgdown_2.2.0            </span></span>
+<span><span class="co">##  [45] DelayedMatrixStats_1.24.0 codetools_0.2-19         </span></span>
+<span><span class="co">##  [47] DelayedArray_0.28.0       xml2_1.3.6               </span></span>
+<span><span class="co">##  [49] tidyselect_1.2.1          farver_2.1.1             </span></span>
+<span><span class="co">##  [51] beanplot_1.3.1            BiocFileCache_2.10.2     </span></span>
+<span><span class="co">##  [53] illuminaio_0.44.0         mathjaxr_1.6-0           </span></span>
+<span><span class="co">##  [55] GenomicAlignments_1.38.2  jsonlite_2.0.0           </span></span>
+<span><span class="co">##  [57] multtest_2.58.0           ellipsis_0.3.3           </span></span>
+<span><span class="co">##  [59] survival_3.5-8            systemfonts_1.0.5        </span></span>
+<span><span class="co">##  [61] tools_4.3.3               progress_1.2.3           </span></span>
+<span><span class="co">##  [63] ragg_1.4.0                Rcpp_1.0.12              </span></span>
+<span><span class="co">##  [65] glue_1.7.0                mnormt_2.1.1             </span></span>
+<span><span class="co">##  [67] SparseArray_1.2.4         metap_1.9                </span></span>
+<span><span class="co">##  [69] xfun_0.41                 HDF5Array_1.30.1         </span></span>
+<span><span class="co">##  [71] withr_3.0.3               numDeriv_2016.8-1.1      </span></span>
+<span><span class="co">##  [73] fastmap_1.1.1             rhdf5filters_1.14.1      </span></span>
+<span><span class="co">##  [75] fansi_1.0.5               openssl_2.1.1            </span></span>
+<span><span class="co">##  [77] digest_0.6.34             R6_2.6.1                 </span></span>
+<span><span class="co">##  [79] textshaping_0.3.7         colorspace_2.1-0         </span></span>
+<span><span class="co">##  [81] biomaRt_2.58.2            RSQLite_2.3.4            </span></span>
+<span><span class="co">##  [83] utf8_1.2.4                generics_0.1.3           </span></span>
+<span><span class="co">##  [85] data.table_1.14.10        rtracklayer_1.62.0       </span></span>
+<span><span class="co">##  [87] prettyunits_1.2.0         httr_1.4.7               </span></span>
+<span><span class="co">##  [89] htmlwidgets_1.6.4         S4Arrays_1.2.0           </span></span>
+<span><span class="co">##  [91] pkgconfig_2.0.3           gtable_0.3.4             </span></span>
+<span><span class="co">##  [93] blob_1.2.4                siggenes_1.76.0          </span></span>
+<span><span class="co">##  [95] htmltools_0.5.7           scales_1.3.0             </span></span>
+<span><span class="co">##  [97] png_0.1-8                 knitr_1.45               </span></span>
+<span><span class="co">##  [99] tzdb_0.4.0                rjson_0.2.23             </span></span>
+<span><span class="co">## [101] nlme_3.1-164              curl_8.3.0               </span></span>
+<span><span class="co">## [103] zoo_1.8-12                cachem_1.0.8             </span></span>
+<span><span class="co">## [105] rhdf5_2.46.1              stringr_1.5.1            </span></span>
+<span><span class="co">## [107] metadat_1.2-0             AnnotationDbi_1.64.1     </span></span>
+<span><span class="co">## [109] restfulr_0.0.17           desc_1.4.3               </span></span>
+<span><span class="co">## [111] GEOquery_2.70.0           pillar_1.9.0             </span></span>
+<span><span class="co">## [113] grid_4.3.3                reshape_0.8.9            </span></span>
+<span><span class="co">## [115] vctrs_0.7.4               dbplyr_2.6.1             </span></span>
+<span><span class="co">## [117] xtable_1.8-4              evaluate_1.0.5           </span></span>
+<span><span class="co">## [119] readr_2.1.5               GenomicFeatures_1.54.4   </span></span>
+<span><span class="co">## [121] mvtnorm_1.2-4             cli_3.6.6                </span></span>
+<span><span class="co">## [123] compiler_4.3.3            Rsamtools_2.18.0         </span></span>
+<span><span class="co">## [125] rlang_1.3.0               crayon_1.5.2             </span></span>
+<span><span class="co">## [127] rngtools_1.5.2            mutoss_0.1-13            </span></span>
+<span><span class="co">## [129] labeling_0.4.3            nor1mix_1.3-3            </span></span>
+<span><span class="co">## [131] mclust_6.0.1              plyr_1.8.9               </span></span>
+<span><span class="co">## [133] fs_2.1.0                  stringi_1.8.3            </span></span>
+<span><span class="co">## [135] viridisLite_0.4.2         BiocParallel_1.36.0      </span></span>
+<span><span class="co">## [137] assertthat_0.2.1          topconfects_1.23.2       </span></span>
+<span><span class="co">## [139] munsell_0.5.0             lazyeval_0.2.2           </span></span>
+<span><span class="co">## [141] Matrix_1.6-5              hms_1.1.3                </span></span>
+<span><span class="co">## [143] sparseMatrixStats_1.14.0  bit64_4.0.5              </span></span>
+<span><span class="co">## [145] Rhdf5lib_1.24.2           KEGGREST_1.42.0          </span></span>
+<span><span class="co">## [147] statmod_1.5.0             highr_0.10               </span></span>
+<span><span class="co">## [149] rbibutils_2.2.16          memoise_2.0.1            </span></span>
+<span><span class="co">## [151] bslib_0.6.1               bit_4.0.5</span></span></code></pre>
 </div>
 </div>
   </div>
