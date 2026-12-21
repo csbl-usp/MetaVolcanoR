@@ -273,7 +273,7 @@ llcol, rlcol, vcol), is.null)], collapse = "|"))))
     icols <- paste(c(genecol, pcriteria, foldchangecol, llcol, rlcol, vcol),
 		   collapse="|^")
     rcols <- paste(c(genecol, "^random", "^het_", "^error$", "^rank$",
-                   "signcon"), collapse="|")
+                   "signcon", "^ntimes$"), collapse="|")
     result <- new('MetaVolcano',
 		  input=dplyr::select(meta_diffexp,
 				      dplyr::matches(icols)),

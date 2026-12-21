@@ -9,7 +9,9 @@
 #'        (Hartung-Knapp-Sidik-Jonkman adjustment, t distribution with k - 1
 #'        degrees of freedom). See \code{\link{rem_mv}} <string>
 #' @keywords REM summary
-#' @return \code{data.frame} with REM results for a gene
+#' @return \code{data.frame} with REM results for a gene, including the
+#'         between-study variance (\code{het_tau2}) and the percentage of
+#'         total variability due to heterogeneity (\code{het_I2}, 0-100)
 #' @export
 #' @examples
 #' g <- data.frame('Symbol'="XGENE", 'Log2FC_1'=1.2, 'Log2FC'=0.8,
@@ -50,6 +52,8 @@ remodel <- function(gene, foldchangecol, vcol, test = c("z", "knha")) {
                          het_QEp = NA,
                          het_QM = NA,
                          het_QMp = NA,
+                         het_tau2 = NA,
+                         het_I2 = NA,
                          error = TRUE)
     } else {
         df_res <- data.frame(signcon = length(which(fc>0))-length(which(fc<0)),
@@ -63,6 +67,8 @@ remodel <- function(gene, foldchangecol, vcol, test = c("z", "knha")) {
                          het_QEp = random$QEp,
                          het_QM = random$QM,
                          het_QMp = random$QMp,
+                         het_tau2 = random$tau2,
+                         het_I2 = random$I2,
                          error = FALSE)
     }
     return(df_res)

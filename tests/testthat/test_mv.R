@@ -139,3 +139,19 @@ test_that("enrichment_mv() calls msigdbr with the non-deprecated arguments", {
         "msigdbr_collections")
 
 })
+
+test_that("remodel() reports tau2 and I2 from metafor", {
+
+    g <- data.frame(Symbol = "X", Log2FC_1 = 1.2, Log2FC_2 = 0.1,
+                    Log2FC_3 = 2.0, vi_1 = 0.01, vi_2 = 0.02, vi_3 = 0.05)
+    r <- remodel(g, "Log2FC", "vi")
+    ref <- metafor::rma(c(1.2, 0.1, 2.0), c(0.01, 0.02, 0.05), method = "REML")
+    expect_equal(r$het_tau2, ref$tau2)
+    expect_equal(r$het_I2, ref$I2)
+    expect_true(r$het_I2 >= 0 && r$het_I2 <= 100)
+
+    rem <- suppressWarnings(rem_mv(diffexplist, outputfolder = tempdir()))
+    expect_true(all(c("het_tau2", "het_I2", "ntimes") %in% colnames(rem@metaresult)))
+    expect_true(all(rem@metaresult$ntimes %in% seq_along(diffexplist)))
+
+})

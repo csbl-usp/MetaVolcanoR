@@ -7,7 +7,10 @@
   studies. With `"knha"`, the topconfects ranking uses the model standard error;
   features measured in a single study keep the z test (metafor's fallback).
 * `remodel()` now also returns `randomSE` (standard error of the summary
-  effect), which appears in the REM `metaresult`.
+  effect), `het_tau2` (between-study variance) and `het_I2` (percentage of
+  variability due to heterogeneity), which appear in the REM `metaresult`.
+* The REM `metaresult` now keeps `ntimes`, the number of studies in which
+  each feature was measured (it was computed but dropped before).
 * Vote-counting feature barplot: the legend now reads `Up` / `Unperturbed` /
   `Down` (instead of `a.Upregulated` / `b.Unperturbed` / `c.Downregulated`),
   and colours are mapped to categories by name. `draw_featurebar()` now takes

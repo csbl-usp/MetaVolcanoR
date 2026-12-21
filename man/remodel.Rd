@@ -20,7 +20,9 @@ remodel(gene, foldchangecol, vcol, test = c("z", "knha"))
 degrees of freedom). See \code{\link{rem_mv}} <string>}
 }
 \value{
-\code{data.frame} with REM results for a gene
+\code{data.frame} with REM results for a gene, including the
+        between-study variance (\code{het_tau2}) and the percentage of
+        total variability due to heterogeneity (\code{het_I2}, 0-100)
 }
 \description{
 A function to model foldchange variance along several studies
