@@ -35,7 +35,8 @@ knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width =
 > 4. o resultado se mantém, em direção, quando cada estudo é retirado;
 > 5. teste de replicação: os genes de topo da meta-análise de dois estudos se replicam no terceiro mais do que os genes de topo de cada estudo isolado.
 >
-> Pré-requisito: os arquivos baixados em `geo_chik/<GSE>/raw/` (função `baixar_raw()`).
+> Os arquivos de cada série são baixados do GEO e extraídos em `geo_chik/<GSE>/raw/` por `baixar_raw()`
+> (primeiro bloco de leitura); se já estiverem lá, nada é baixado.
 >
 > **Mudanças nesta versão (v2):** `cooksCutoff = FALSE` no DESeq2, como nas outras análises;
 > estudos nomeados `A_MDM`, `B_U937`, `C_THP1` para o gráfico de barras da contagem de votos sair
@@ -65,6 +66,18 @@ packageVersion("MetaVolcanoR"); packageVersion("DESeq2")
 # Leitura das contagens
 
 ```{r counts}
+## baixar_raw(): baixa o GSE*_RAW.tar do GEO (uma vez) e extrai em geo_chik/<GSE>/raw/
+baixar_raw <- function(gse, dest = "geo_chik") {
+  d <- file.path(dest, gse, "raw"); dir.create(d, recursive = TRUE, showWarnings = FALSE)
+  if (length(list.files(d))) return(invisible(d))
+  tf <- file.path(dest, gse, paste0(gse, "_RAW.tar"))
+  if (!file.exists(tf))
+    utils::download.file(sprintf("https://ftp.ncbi.nlm.nih.gov/geo/series/%snnn/%s/suppl/%s_RAW.tar",
+                                 substr(gse, 1, nchar(gse) - 3), gse, gse), tf, mode = "wb")
+  utils::untar(tf, exdir = d)
+  invisible(d)
+}
+for (g in c("GSE193977", "GSE182287", "GSE186564")) baixar_raw(g)
 raw <- function(g) list.files(file.path("geo_chik", g, "raw"), full.names = TRUE)
 strip_v <- function(x) sub("\\.\\d+$", "", x)
 

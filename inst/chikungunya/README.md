@@ -27,6 +27,8 @@ The evaluation by subsampling in step 1 takes one to three hours. Set `par$rodar
 | `itabuna_cc_vs_rc.csv` | Supplementary table of Cerqueira-Silva et al. 2026, same columns (**to be added**) |
 | `rio_acute.csv` | Table S1a of Ramundo et al. 2025, acute-phase (D0) block, 83 genes (**to be added**) |
 
+The macrophage count tables are not stored here: `02_macrofagos.Rmd` downloads `GSE193977_RAW.tar`, `GSE182287_RAW.tar` and `GSE186564_RAW.tar` from GEO into `geo_chik/` the first time it runs.
+
 Pass another folder with `params = list(data_dir = "...")` in `rmarkdown::render()`.
 
 ## Package version
