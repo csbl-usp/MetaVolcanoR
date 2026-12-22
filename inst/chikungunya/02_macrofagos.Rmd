@@ -1,0 +1,340 @@
+---
+title: "Meta-análise de macrófagos humanos infectados por chikungunya (24 h vs mock) com MetaVolcanoR"
+author: "Bárbara Marinho, Izabela Mamede, Helder I. Nakaya et al."
+date: "`r Sys.Date()`"
+params:
+  data_dir: "data"   # pasta com as tabelas de entrada (relativa a este arquivo)
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    code_folding: show
+    number_sections: true
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width = 8, fig.height = 6)
+```
+
+> **Estudos** (contagens depositadas pelos autores no GEO; nenhum dado bruto é mapeado)
+>
+> | Série | Células | Contraste | n |
+> |---|---|---|---|
+> | GSE193977 | macrófagos primários derivados de monócitos | 24 h vs não infectado, pareado por doador | 4 doadores |
+> | GSE182287 | macrófagos derivados de U937 | 24 h vs mock | 2 vs 2 |
+> | GSE186564 | macrófagos derivados de THP-1 (PMA) | 24 h vs controle | 3 vs 3 |
+>
+> **Critérios definidos antes da análise** para considerar que a meta-análise demonstra ganho:
+>
+> 1. combinação real: a maioria dos genes testados tem k ≥ 2;
+> 2. sinal fraco nos estudos isolados;
+> 3. genes ou vias significativos na meta-análise e não significativos em nenhum estudo isolado, com direção concordante e heterogeneidade baixa;
+> 4. o resultado se mantém, em direção, quando cada estudo é retirado;
+> 5. teste de replicação: os genes de topo da meta-análise de dois estudos se replicam no terceiro mais do que os genes de topo de cada estudo isolado.
+>
+> Os arquivos de cada série são baixados do GEO e extraídos em `geo_chik/<GSE>/raw/` por `baixar_raw()`
+> (primeiro bloco de leitura); se já estiverem lá, nada é baixado.
+>
+> **Mudanças nesta versão (v2):** `cooksCutoff = FALSE` no DESeq2, como nas outras análises;
+> estudos nomeados `A_MDM`, `B_U937`, `C_THP1` para o gráfico de barras da contagem de votos sair
+> com os rótulos certos; tabela de direção dos genes de interferon e forest plots; contagem de
+> votos e Fisher; REM com correção de Hartung-Knapp (via `metafor`, sem alterar o pacote) nos
+> genes com k = 3; robustez avaliada em todos os genes significativos da meta, não só nos de ganho.
+
+# Pacotes e parâmetros
+
+```{r packages}
+need <- c("DESeq2", "org.Hs.eg.db", "AnnotationDbi", "fgsea", "msigdbr", "metafor", "EnsDb.Hsapiens.v86")
+miss <- setdiff(need, rownames(installed.packages()))
+if (length(miss)) BiocManager::install(miss, update = FALSE, ask = FALSE)
+suppressPackageStartupMessages({
+  library(MetaVolcanoR); library(DESeq2); library(org.Hs.eg.db); library(AnnotationDbi)
+  library(dplyr); library(tidyr); library(ggplot2); library(fgsea); library(msigdbr); library(metafor)
+})
+outdir <- "results_macrofagos_v2"; dir.create(outdir, showWarnings = FALSE)
+par <- list(seed = 42, fdr = 0.05, min_count = 10, top_n = 200,
+            fgsea_nPermSimple = 10000, fdr_method = "BH", cooksCutoff = FALSE,
+            vote_pvalue = 0.05, vote_foldchange = 0.5)
+write.csv(data.frame(parametro = names(par), valor = unlist(par)),
+          file.path(outdir, "parametros.csv"), row.names = FALSE)
+packageVersion("MetaVolcanoR"); packageVersion("DESeq2")
+```
+
+# Leitura das contagens
+
+```{r counts}
+## baixar_raw(): baixa o GSE*_RAW.tar do GEO (uma vez) e extrai em geo_chik/<GSE>/raw/
+baixar_raw <- function(gse, dest = "geo_chik") {
+  d <- file.path(dest, gse, "raw"); dir.create(d, recursive = TRUE, showWarnings = FALSE)
+  if (length(list.files(d))) return(invisible(d))
+  tf <- file.path(dest, gse, paste0(gse, "_RAW.tar"))
+  if (!file.exists(tf))
+    utils::download.file(sprintf("https://ftp.ncbi.nlm.nih.gov/geo/series/%snnn/%s/suppl/%s_RAW.tar",
+                                 substr(gse, 1, nchar(gse) - 3), gse, gse), tf, mode = "wb")
+  utils::untar(tf, exdir = d)
+  invisible(d)
+}
+for (g in c("GSE193977", "GSE182287", "GSE186564")) baixar_raw(g)
+raw <- function(g) list.files(file.path("geo_chik", g, "raw"), full.names = TRUE)
+strip_v <- function(x) sub("\\.\\d+$", "", x)
+
+## GSE193977: featureCounts (Geneid, Length, contagem)
+f1 <- raw("GSE193977"); f1 <- f1[grepl("_Control|_CHIKV_24", f1)]
+c1 <- sapply(f1, function(f) { d <- read.delim(f); setNames(d[[3]], strip_v(d$Geneid)) })
+colnames(c1) <- sub("^GSM\\d+_(.*)\\.txt\\.gz$", "\\1", basename(f1))
+cd1 <- data.frame(row.names = colnames(c1),
+                  donor = sub("_.*", "", colnames(c1)),
+                  cond  = factor(ifelse(grepl("Control", colnames(c1)), "mock", "chikv24"),
+                                 levels = c("mock", "chikv24")))
+
+## GSE182287: salmon por transcrito -> soma por gene (ENSEMBL)
+f2 <- raw("GSE182287")
+gsm_cond <- c(GSM5526154 = "mock", GSM5526155 = "mock",
+              GSM5526152 = "chikv24", GSM5526153 = "chikv24")
+f2 <- f2[sub("_.*", "", basename(f2)) %in% names(gsm_cond)]
+## Rótulos conforme GEO, SRA e artigo (U937 diferenciadas com PMA; profundidade confere:
+## 24 hpi ~188 M leituras, controles ~40 M). Mapeamento transcrito -> símbolo via EnsDb,
+## porque org.Hs.eg.db (ENSEMBLTRANS) deixava ~85% dos transcritos sem gene.
+library(EnsDb.Hsapiens.v86)
+t2g <- transcripts(EnsDb.Hsapiens.v86, columns = c("tx_id", "gene_name"), return.type = "data.frame")
+t2g <- setNames(t2g$gene_name, t2g$tx_id)
+tx <- lapply(f2, read.delim)
+tx_ids <- strip_v(tx[[1]]$Name)
+c2 <- sapply(tx, function(d) {
+  g <- t2g[strip_v(d$Name)]
+  tapply(d$NumReads[!is.na(g)], g[!is.na(g)], sum)
+})
+c2 <- round(c2)
+colnames(c2) <- sub("_.*", "", basename(f2))
+cd2 <- data.frame(row.names = colnames(c2),
+                  cond = factor(gsm_cond[colnames(c2)], levels = c("mock", "chikv24")))
+cat("GSE182287: transcritos sem gene associado:", sum(is.na(t2g[tx_ids])), "de", length(tx_ids),
+    "| genes:", nrow(c2), "\n")
+
+## GSE186564: featureCounts do Galaxy, identificadores = símbolos (não ENSG)
+## primeira linha é cabeçalho ("Geneid", nome do BAM); símbolos repetidos são somados
+f3 <- raw("GSE186564"); f3 <- f3[grepl("Control-|Infection-24hrs-", f3)]
+l3 <- lapply(f3, function(f) {
+  d <- read.delim(f, header = FALSE, stringsAsFactors = FALSE)
+  d <- d[!is.na(suppressWarnings(as.numeric(d[[2]]))), ]
+  tapply(as.numeric(d[[2]]), d[[1]], sum)
+})
+ids3 <- Reduce(union, lapply(l3, names))
+c3 <- sapply(l3, function(x) { v <- x[ids3]; v[is.na(v)] <- 0; v })
+rownames(c3) <- ids3
+colnames(c3) <- sub("^GSM\\d+_(.*?)\\..*$", "\\1", basename(f3))
+cat("GSE186564:", nrow(c3), "símbolos\n")
+cd3 <- data.frame(row.names = colnames(c3),
+                  cond = factor(ifelse(grepl("Control", colnames(c3)), "mock", "chikv24"),
+                                levels = c("mock", "chikv24")))
+
+list(GSE193977 = cd1, GSE182287 = cd2, GSE186564 = cd3)
+sapply(list(c1, c2, c3), dim)
+```
+
+# Expressão diferencial em cada estudo (DESeq2, 24 h vs mock)
+
+```{r deseq}
+run_deseq <- function(cts, cd, design, ids = c("ENSEMBL", "SYMBOL")) {
+  ids <- match.arg(ids)
+  cts <- round(as.matrix(cts[, rownames(cd)]))
+  keep <- rowSums(cts >= par$min_count) >= min(table(cd$cond))
+  dds <- DESeqDataSetFromMatrix(cts[keep, ], cd, design)
+  dds <- DESeq(dds, quiet = TRUE)
+  r <- as.data.frame(results(dds, contrast = c("cond", "chikv24", "mock"), cooksCutoff = par$cooksCutoff))
+  r$Symbol <- if (ids == "SYMBOL") rownames(r) else
+    unname(AnnotationDbi::mapIds(org.Hs.eg.db, keys = rownames(r),
+                                 keytype = "ENSEMBL", column = "SYMBOL"))
+  r %>%
+    dplyr::filter(!is.na(Symbol), is.finite(pvalue), is.finite(lfcSE)) %>%
+    dplyr::group_by(Symbol) %>% dplyr::slice_min(pvalue, n = 1, with_ties = FALSE) %>%
+    dplyr::ungroup() %>%
+    dplyr::transmute(Symbol, Log2FC = log2FoldChange, pvalue, padj, SE = lfcSE,
+                     CI.L = log2FoldChange - 1.96 * lfcSE,
+                     CI.R = log2FoldChange + 1.96 * lfcSE) %>%
+    as.data.frame()
+}
+
+deg <- list(
+  A_MDM  = run_deseq(c1, cd1, ~ donor + cond),
+  B_U937 = run_deseq(c2, cd2, ~ cond, ids = "SYMBOL"),
+  C_THP1 = run_deseq(c3, cd3, ~ cond, ids = "SYMBOL")
+)
+for (n in names(deg)) write.csv(deg[[n]], file.path(outdir, paste0("DEG_", n, ".csv")), row.names = FALSE)
+
+data.frame(
+  estudo    = names(deg),
+  genes     = sapply(deg, nrow),
+  FDR05     = sapply(deg, function(d) sum(d$padj < par$fdr, na.rm = TRUE)),
+  FDR05_up  = sapply(deg, function(d) sum(d$padj < par$fdr & d$Log2FC > 0, na.rm = TRUE)),
+  FDR05_dn  = sapply(deg, function(d) sum(d$padj < par$fdr & d$Log2FC < 0, na.rm = TRUE))
+)
+
+# Direção dos genes induzidos por interferon (devem estar aumentados em 24 h)
+isg <- c("IFI27", "ISG15", "RSAD2", "IFI44L", "OAS1", "SIGLEC1", "CXCL10", "MX1", "IFIT1", "IFIT3")
+isg_tab <- sapply(deg, function(d) round(d$Log2FC[match(isg, d$Symbol)], 2)); rownames(isg_tab) <- isg
+isg_padj <- sapply(deg, function(d) signif(d$padj[match(isg, d$Symbol)], 2)); rownames(isg_padj) <- isg
+isg_tab; isg_padj
+write.csv(cbind(isg_tab, isg_padj), file.path(outdir, "ISGs_direcao.csv"))
+```
+
+# Meta-análise
+
+```{r rem}
+run_rem <- function(lst, job) {
+  lst <- lapply(lst, function(d) d[, c("Symbol", "Log2FC", "pvalue", "CI.L", "CI.R")])
+  args <- list(diffexp = lst, pcriteria = "pvalue", foldchangecol = "Log2FC",
+               genenamecol = "Symbol", geneidcol = NULL, collaps = FALSE,
+               llcol = "CI.L", rlcol = "CI.R", vcol = NULL, cvar = TRUE,
+               metathr = 0.01, jobname = job, outputfolder = outdir, draw = "PDF", ncores = 1)
+  if ("fdr_method" %in% names(formals(rem_mv))) args$fdr_method <- par$fdr_method
+  r <- do.call(rem_mv, args)
+  if (!"randomP.adjust" %in% names(r@metaresult))
+    r@metaresult$randomP.adjust <- p.adjust(r@metaresult$randomP, method = par$fdr_method)
+  k <- table(unlist(lapply(lst, `[[`, "Symbol")))
+  r@metaresult$k <- as.integer(k[r@metaresult$Symbol])
+  r
+}
+
+rem <- run_rem(deg, "macrofagos_REM")
+mr <- rem@metaresult
+write.csv(mr, file.path(outdir, "REM_resultado.csv"), row.names = FALSE)
+ggsave(file.path(outdir, "REM.pdf"), rem@MetaVolcano, width = 7, height = 6)
+table(mr$k)
+
+for (g in intersect(isg, mr$Symbol))
+  draw_forest(remres = rem, gene = g, genecol = "Symbol", foldchangecol = "Log2FC",
+              llcol = "CI.L", rlcol = "CI.R", jobname = paste0("forest_", g), outputfolder = outdir, draw = "PDF")
+
+vc <- lapply(deg, function(d) d[, c("Symbol", "Log2FC", "pvalue")])
+meta_vote <- votecount_mv(diffexp = vc, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol",
+  pvalue = par$vote_pvalue, foldchange = par$vote_foldchange, metathr = 0.01, collaps = FALSE,
+  jobname = "macrofagos_vote", outputfolder = outdir, draw = "PDF")
+meta_comb <- combining_mv(diffexp = vc, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol",
+  metafc = "Mean", metathr = 0.01, collaps = FALSE, jobname = "macrofagos_comb", outputfolder = outdir, draw = "PDF")
+table(meta_vote@metaresult$ndeg)
+```
+
+## Critério 1 a 3: combinação real e ganho em genes
+
+```{r gain-genes}
+sig_any <- unique(unlist(lapply(deg, function(d) d$Symbol[d$padj < par$fdr & !is.na(d$padj)])))
+mr3 <- mr %>% dplyr::filter(k == 3, !error)
+meta_sig <- mr3 %>% dplyr::filter(randomP.adjust < par$fdr)
+ganho <- meta_sig %>% dplyr::filter(!Symbol %in% sig_any)
+
+c(genes_k3            = nrow(mr3),
+  meta_FDR05          = nrow(meta_sig),
+  sig_em_algum_estudo = length(intersect(meta_sig$Symbol, sig_any)),
+  so_na_meta          = nrow(ganho),
+  so_na_meta_concord  = sum(abs(ganho$signcon) == 3),
+  so_na_meta_hetbaixa = sum(ganho$het_QEp > 0.05, na.rm = TRUE))
+
+ganho %>% dplyr::arrange(randomP) %>%
+  dplyr::select(Symbol, randomSummary, randomP, randomP.adjust, signcon, het_QEp) %>% head(30)
+write.csv(ganho, file.path(outdir, "genes_so_na_meta.csv"), row.names = FALSE)
+```
+
+## REM com correção de Hartung-Knapp (k = 3)
+
+Com 3 estudos, o Hartung-Knapp usa a distribuição t com 2 graus de liberdade (valor crítico
+4,30 em vez de 1,96). A comparação mostra quantos genes resistem a esse teste conservador.
+
+```{r hksj}
+long <- dplyr::bind_rows(lapply(names(deg), function(s) transform(deg[[s]][, c("Symbol", "Log2FC", "SE")], estudo = s)))
+long <- long %>% dplyr::filter(Symbol %in% mr3$Symbol)
+hk <- do.call(rbind, lapply(split(long, long$Symbol), function(g) {
+  f <- tryCatch(metafor::rma(yi = g$Log2FC, sei = g$SE, method = "REML", test = "knha"), error = function(e) NULL)
+  data.frame(Symbol = g$Symbol[1], hk_est = if (is.null(f)) NA else as.numeric(f$b),
+             hk_p = if (is.null(f)) NA else f$pval)
+}))
+hk$hk_padj <- p.adjust(hk$hk_p, "BH")
+mr3 <- dplyr::left_join(mr3, hk, by = "Symbol")
+c(REM_z_FDR05 = sum(mr3$randomP.adjust < par$fdr), REM_HKSJ_FDR05 = sum(mr3$hk_padj < par$fdr, na.rm = TRUE),
+  ambos = sum(mr3$randomP.adjust < par$fdr & mr3$hk_padj < par$fdr, na.rm = TRUE),
+  ganho_que_resiste_HKSJ = sum(mr3$Symbol %in% ganho$Symbol & mr3$hk_padj < par$fdr, na.rm = TRUE))
+write.csv(mr3, file.path(outdir, "REM_k3_com_HKSJ.csv"), row.names = FALSE)
+```
+
+## Critério 4: retirando um estudo de cada vez
+
+```{r loo}
+loo <- lapply(names(deg), function(out) run_rem(deg[setdiff(names(deg), out)], paste0("loo_sem_", out)))
+names(loo) <- paste0("sem_", names(deg))
+rob <- function(alvo) sapply(loo, function(r) {
+  m <- r@metaresult[match(alvo$Symbol, r@metaresult$Symbol), ]
+  c(genes = nrow(alvo),
+    mesma_direcao = mean(sign(m$randomSummary) == sign(alvo$randomSummary), na.rm = TRUE),
+    p_nominal_05  = mean(m$randomP < 0.05, na.rm = TRUE))
+})
+loo_tab <- list(todos_meta_sig = round(rob(meta_sig), 3), so_na_meta = round(rob(ganho), 3))
+loo_tab
+write.csv(do.call(rbind, lapply(names(loo_tab), function(n) data.frame(alvo = n, medida = rownames(loo_tab[[n]]), loo_tab[[n]]))),
+          file.path(outdir, "robustez_retirar_estudo.csv"), row.names = FALSE)
+```
+
+## Critério 5: teste de replicação
+
+Para cada estudo retirado (h), compara a replicação em h dos `top_n` genes de topo de:
+(a) meta-análise dos outros dois estudos; (b) cada um dos outros dois estudos sozinho.
+Replicar = mesma direção e p nominal < 0,05 no estudo h. Só entram genes medidos nos três estudos, para que todas as fontes concorram nas mesmas condições.
+
+```{r replication}
+top_genes <- function(sym, p, n) sym[order(p)][seq_len(min(n, length(sym)))]
+replica <- function(genes, fc_ref, h) {
+  d <- deg[[h]][match(genes, deg[[h]]$Symbol), ]
+  mean(!is.na(d$pvalue) & d$pvalue < 0.05 & sign(d$Log2FC) == sign(fc_ref), na.rm = FALSE)
+}
+comuns <- Reduce(intersect, lapply(deg, `[[`, "Symbol"))  # só genes medidos nos três estudos
+rep_tab <- do.call(rbind, lapply(names(deg), function(h) {
+  outros <- setdiff(names(deg), h)
+  m <- loo[[paste0("sem_", h)]]@metaresult %>% dplyr::filter(!error, Symbol %in% comuns)
+  g_meta <- top_genes(m$Symbol, m$randomP, par$top_n)
+  res <- data.frame(retirado = h, fonte = "meta (outros dois)",
+                    replicacao = replica(g_meta, m$randomSummary[match(g_meta, m$Symbol)], h))
+  for (o in outros) {
+    d <- deg[[o]][deg[[o]]$Symbol %in% comuns, ]
+    g <- top_genes(d$Symbol, d$pvalue, par$top_n)
+    res <- rbind(res, data.frame(retirado = h, fonte = paste("só", o),
+                                 replicacao = replica(g, d$Log2FC[match(g, d$Symbol)], h)))
+  }
+  res
+}))
+rep_tab
+write.csv(rep_tab, file.path(outdir, "replicacao.csv"), row.names = FALSE)
+```
+
+# GSEA Hallmark: meta-análise vs estudos isolados
+
+```{r gsea}
+hm <- tryCatch(msigdbr(species = "Homo sapiens", collection = "H"),
+               error = function(e) msigdbr(species = "Homo sapiens", category = "H"))
+hm_list <- split(hm$gene_symbol, hm$gs_name)
+gsea_rank <- function(fcv, pv, sym) {
+  r <- sign(fcv) * -log10(pv + 1e-300); names(r) <- sym
+  r <- sort(r[is.finite(r)], decreasing = TRUE)
+  set.seed(par$seed)
+  fgsea(hm_list, r, minSize = 10, maxSize = 500, nPermSimple = par$fgsea_nPermSimple) %>%
+    as.data.frame() %>% dplyr::select(pathway, NES, padj)
+}
+gs <- c(list(meta = with(mr3, gsea_rank(randomSummary, randomP, Symbol))),
+        lapply(deg, function(d) gsea_rank(d$Log2FC, d$pvalue, d$Symbol)))
+comp <- Reduce(function(a, b) dplyr::full_join(a, b, by = "pathway"),
+  lapply(names(gs), function(n) { x <- gs[[n]]; names(x)[2:3] <- paste0(c("NES_", "padj_"), n); x })) %>%
+  dplyr::arrange(padj_meta)
+write.csv(comp, file.path(outdir, "GSEA_comparacao.csv"), row.names = FALSE)
+
+sapply(gs, function(x) sum(x$padj < par$fdr))
+estudos_padj <- comp[, paste0("padj_", names(deg))]
+comp %>% dplyr::filter(padj_meta < par$fdr,
+                       apply(estudos_padj, 1, function(p) all(is.na(p) | p >= par$fdr)))
+```
+
+# Sessão
+
+```{r session}
+sessionInfo()
+```

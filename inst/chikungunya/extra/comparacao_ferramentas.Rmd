@@ -1,0 +1,238 @@
+---
+title: "Comparação do MetaVolcanoR com outras ferramentas e efeito da correção de Hartung-Knapp"
+subtitle: "Subamostragem da coorte da Nicarágua: mesma referência, mesmos estudos pequenos para todos os métodos"
+author: "Bárbara Marinho, Izabela Mamede, Helder I. Nakaya et al."
+date: "`r Sys.Date()`"
+params:
+  data_dir: "../data"   # pasta com as tabelas de entrada (relativa a este arquivo)
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+    number_sections: true
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width = 8, fig.height = 5)
+```
+
+> **Pergunta (revisor, M2 e M3):** o que o MetaVolcanoR entrega em relação a ferramentas
+> existentes, e como o REM se comporta com poucos estudos?
+>
+> **Desenho:** a cada repetição, os 43 pacientes da Nicarágua são divididos em 4 estudos de
+> 10–11 pares e cada estudo é analisado com DESeq2 (`cooksCutoff = FALSE`). Os MESMOS 4 estudos
+> entram em todos os métodos:
+>
+> | Método | Ferramenta | Entrada |
+> |---|---|---|
+> | REM (REML, teste z) | MetaVolcanoR `rem_mv()` | log2FC + IC |
+> | REM (REML, Hartung-Knapp) | `metafor::rma(test = "knha")`, aplicado gene a gene | log2FC + SE |
+> | REM (DerSimonian-Laird, teste z) | `metafor::rma(method = "DL")` | log2FC + SE |
+> | Fisher | MetaVolcanoR `combining_mv()` | p bruto |
+> | Fisher | metaRNASeq `fishercomb()` | p bruto |
+> | Normal inversa ponderada | metaRNASeq `invnorm()` | p bruto + n por estudo |
+> | Contagem de votos (≥ 3 de 4) | MetaVolcanoR `votecount_mv()` | log2FC + p |
+> | Estudo isolado | DESeq2 em cada estudo pequeno | — |
+>
+> **Métricas:** sensibilidade e precisão contra a referência ampla (FDR < 0,05) e estrita
+> (FDR < 0,01 e |log2FC| > 1) da coorte completa; tempo de execução; genes significativos sob a
+> hipótese nula (rótulos trocados dentro do paciente).
+>
+> **Arquivo necessário:** `amostras_nicaragua_SRP109111.csv`. **Tempo:** 2 a 4 horas com os
+> valores padrão; teste antes com `n_rep = 2` e `n_null = 1`.
+>
+> **Observação sobre o metaRNASeq:** as funções recebem p bilaterais e não usam a direção do
+> efeito; o próprio pacote recomenda descartar genes com direção conflitante entre estudos. O
+> script faz isso (coluna `metaRNASeq_conflito`), para a comparação ser justa.
+
+# Pacotes e parâmetros
+
+```{r packages}
+if (!requireNamespace("metaRNASeq", quietly = TRUE)) install.packages("metaRNASeq")
+suppressPackageStartupMessages({
+  library(MetaVolcanoR); library(metafor); library(metaRNASeq); library(recount3); library(DESeq2)
+  library(SummarizedExperiment); library(BiocParallel); library(dplyr); library(tidyr); library(ggplot2)
+})
+outdir <- "results_comparacao"; dir.create(outdir, showWarnings = FALSE)
+par <- list(seed = 2026, n_rep = 20, n_null = 10, n_studies = 4, fdr = 0.05, min_count = 10,
+            ref_estrita_fdr = 0.01, ref_estrita_lfc = 1, vote_min = 3, ncores = 2, cooksCutoff = FALSE)
+write.csv(data.frame(parametro = names(par), valor = unlist(par)),
+          file.path(outdir, "parametros.csv"), row.names = FALSE)
+register(MulticoreParam(par$ncores))   # no Windows: SnowParam(par$ncores)
+c(MetaVolcanoR = as.character(packageVersion("MetaVolcanoR")),
+  metafor = as.character(packageVersion("metafor")), metaRNASeq = as.character(packageVersion("metaRNASeq")))
+```
+
+# Referência (coorte completa)
+
+```{r referencia}
+hp <- available_projects(organism = "human")
+rse <- create_rse(subset(hp, project == "SRP109111" & project_type == "data_sources"), type = "gene")
+assay(rse, "counts") <- transform_counts(rse)
+am <- read.csv(file.path(params$data_dir, "amostras_nicaragua_SRP109111.csv"))
+cd <- as.data.frame(colData(rse))["external_id"]
+cd <- cbind(cd, am[match(cd$external_id, am$run), c("patient", "phase")])
+cd$patient <- factor(cd$patient); cd$phase <- factor(cd$phase, levels = c("conv", "acute"))
+
+dds_all <- DESeqDataSetFromMatrix(round(assay(rse, "counts")), cd, ~ patient + phase)
+dds_all <- collapseReplicates(dds_all, groupby = paste(cd$patient, cd$phase), run = cd$external_id)
+dds_all <- dds_all[rowSums(counts(dds_all) >= par$min_count) >= 10, ]
+dds_all <- DESeq(dds_all, quiet = TRUE, parallel = TRUE)
+ref <- as.data.frame(results(dds_all, contrast = c("phase", "acute", "conv"), cooksCutoff = par$cooksCutoff))
+truths <- list(
+  ampla   = rownames(ref)[!is.na(ref$padj) & ref$padj < par$fdr],
+  estrita = rownames(ref)[!is.na(ref$padj) & ref$padj < par$ref_estrita_fdr & abs(ref$log2FoldChange) > par$ref_estrita_lfc])
+sapply(truths, length)
+pacientes <- levels(dds_all$patient)
+```
+
+# Funções
+
+```{r funcoes}
+de_subset <- function(pts, permutar = FALSE) {
+  d <- dds_all[, dds_all$patient %in% pts]; d$patient <- droplevels(d$patient)
+  if (permutar) { flip <- sample(levels(d$patient), floor(nlevels(d$patient) / 2)); i <- d$patient %in% flip
+    d$phase[i] <- ifelse(d$phase[i] == "acute", "conv", "acute") }
+  design(d) <- ~ patient + phase; d <- DESeq(d, quiet = TRUE)
+  r <- as.data.frame(results(d, contrast = c("phase", "acute", "conv"), cooksCutoff = par$cooksCutoff))
+  r$gene_id <- rownames(r)
+  out <- r %>% dplyr::filter(is.finite(pvalue), is.finite(lfcSE)) %>%
+    dplyr::transmute(gene_id, Log2FC = log2FoldChange, pvalue, padj, SE = lfcSE,
+                     CI.L = log2FoldChange - 1.96 * lfcSE, CI.R = log2FoldChange + 1.96 * lfcSE)
+  attr(out, "n_pares") <- nlevels(d$patient); out
+}
+
+# REM gene a gene com metafor (para HKSJ e DL); genes em >= 2 estudos
+rem_metafor <- function(lst, method, test) {
+  long <- dplyr::bind_rows(lapply(names(lst), function(s) transform(lst[[s]][, c("gene_id", "Log2FC", "SE")], estudo = s)))
+  long <- long %>% dplyr::group_by(gene_id) %>% dplyr::filter(dplyr::n() >= 2) %>% dplyr::ungroup()
+  sp <- split(long, long$gene_id)
+  res <- bplapply(sp, function(g) {
+    f <- tryCatch(metafor::rma(yi = g$Log2FC, sei = g$SE, method = method, test = test), error = function(e) NULL)
+    if (is.null(f)) return(c(est = NA_real_, p = NA_real_))
+    c(est = as.numeric(f$b), p = f$pval)
+  })
+  m <- do.call(rbind, res)
+  data.frame(gene_id = names(sp), est = m[, "est"], p = m[, "p"], padj = p.adjust(m[, "p"], "BH"))
+}
+
+# metaRNASeq: matriz de p (genes x estudos), genes presentes em todos os estudos
+metarnaseq <- function(lst) {
+  g <- Reduce(intersect, lapply(lst, `[[`, "gene_id"))
+  pm <- sapply(lst, function(d) d$pvalue[match(g, d$gene_id)])
+  fc <- sapply(lst, function(d) d$Log2FC[match(g, d$gene_id)])
+  conflito <- apply(sign(fc), 1, function(s) length(unique(s)) > 1)
+  nrep <- sapply(lst, function(d) 2 * attr(d, "n_pares"))
+  fi <- metaRNASeq::fishercomb(as.list(as.data.frame(pm)), BHth = par$fdr)
+  iv <- metaRNASeq::invnorm(as.list(as.data.frame(pm)), nrep = nrep, BHth = par$fdr)
+  data.frame(gene_id = g, fisher_padj = fi$adjpval, invnorm_padj = iv$adjpval, conflito = conflito)
+}
+
+mvr_calls <- function(lst, tag) {
+  t0 <- Sys.time()
+  rem <- rem_mv(diffexp = lapply(lst, function(d) d[, c("gene_id", "Log2FC", "pvalue", "CI.L", "CI.R")]),
+    pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "gene_id", geneidcol = NULL, collaps = FALSE,
+    llcol = "CI.L", rlcol = "CI.R", vcol = NULL, cvar = TRUE, metathr = 0.01, jobname = paste0("rem_", tag),
+    outputfolder = tempdir(), draw = "PDF", ncores = par$ncores)@metaresult
+  t_rem <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  if (!"randomP.adjust" %in% names(rem)) rem$randomP.adjust <- p.adjust(rem$randomP, "BH")
+  vc <- lapply(lst, function(d) d[, c("gene_id", "Log2FC", "pvalue")])
+  t0 <- Sys.time()
+  comb <- combining_mv(diffexp = vc, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "gene_id",
+    metafc = "Mean", metathr = 0.01, collaps = FALSE, jobname = paste0("comb_", tag),
+    outputfolder = tempdir(), draw = "PDF")@metaresult
+  t_comb <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  comb$metap.adjust <- p.adjust(comb$metap, "BH")
+  vote <- votecount_mv(diffexp = vc, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "gene_id",
+    pvalue = 0.05, foldchange = 0, metathr = 0.01, collaps = FALSE, jobname = paste0("vote_", tag),
+    outputfolder = tempdir(), draw = "PDF")@metaresult
+  list(rem = rem, comb = comb, vote = vote, t_rem = t_rem, t_comb = t_comb)
+}
+
+todas_chamadas <- function(lst, tag) {
+  m <- mvr_calls(lst, tag)
+  t0 <- Sys.time(); knha <- rem_metafor(lst, "REML", "knha"); t_knha <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  dl <- rem_metafor(lst, "DL", "z")
+  t0 <- Sys.time(); mr <- metarnaseq(lst); t_mr <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  calls <- list(
+    "MetaVolcanoR REM (REML, z)"          = m$rem$gene_id[m$rem$randomP.adjust < par$fdr],
+    "metafor REM (REML, Hartung-Knapp)"   = knha$gene_id[!is.na(knha$padj) & knha$padj < par$fdr],
+    "metafor REM (DerSimonian-Laird, z)"  = dl$gene_id[!is.na(dl$padj) & dl$padj < par$fdr],
+    "MetaVolcanoR Fisher"                 = m$comb$gene_id[m$comb$metap.adjust < par$fdr],
+    "metaRNASeq Fisher"                   = mr$gene_id[mr$fisher_padj < par$fdr & !mr$conflito],
+    "metaRNASeq normal inversa"           = mr$gene_id[mr$invnorm_padj < par$fdr & !mr$conflito],
+    "MetaVolcanoR contagem de votos"      = m$vote$gene_id[m$vote$ndeg >= par$vote_min])
+  calls_isol <- lapply(lst, function(d) d$gene_id[!is.na(d$padj) & d$padj < par$fdr])
+  tempos <- c("MetaVolcanoR REM (REML, z)" = m$t_rem, "metafor REM (REML, Hartung-Knapp)" = t_knha,
+              "MetaVolcanoR Fisher" = m$t_comb, "metaRNASeq Fisher" = t_mr)
+  list(calls = calls, calls_isol = calls_isol, tempos = tempos)
+}
+
+metr <- function(ids, metodo, b) do.call(rbind, lapply(names(truths), function(t) {
+  tp <- sum(ids %in% truths[[t]])
+  data.frame(rep = b, metodo = metodo, referencia = t, chamados = length(ids), VP = tp,
+             sensibilidade = tp / length(truths[[t]]), precisao = if (length(ids)) tp / length(ids) else NA)
+}))
+```
+
+# Subamostragem
+
+```{r subamostragem}
+set.seed(par$seed); res_list <- list(); tempo_list <- list()
+for (b in seq_len(par$n_rep)) {
+  grupos <- split(sample(pacientes), rep_len(seq_len(par$n_studies), length(pacientes)))
+  lst <- lapply(grupos, de_subset); names(lst) <- paste0("S", seq_along(lst))
+  a <- todas_chamadas(lst, paste0("rep", b))
+  res_list[[b]] <- rbind(do.call(rbind, lapply(names(a$calls), function(n) metr(a$calls[[n]], n, b))),
+                         do.call(rbind, lapply(a$calls_isol, function(ids) metr(ids, "Estudo pequeno isolado", b))))
+  tempo_list[[b]] <- data.frame(rep = b, metodo = names(a$tempos), segundos = a$tempos)
+  write.csv(do.call(rbind, res_list), file.path(outdir, "comparacao_metricas.csv"), row.names = FALSE)  # salva a cada repetição
+  message("repetição ", b, " de ", par$n_rep)
+}
+res <- do.call(rbind, res_list); tempos <- do.call(rbind, tempo_list)
+write.csv(tempos, file.path(outdir, "comparacao_tempos.csv"), row.names = FALSE)
+
+resumo <- res %>% dplyr::group_by(referencia, metodo) %>%
+  dplyr::summarise(chamados = round(mean(chamados)), sens = mean(sensibilidade), sens_dp = sd(sensibilidade),
+                   prec = mean(precisao, na.rm = TRUE), .groups = "drop") %>%
+  dplyr::arrange(referencia, dplyr::desc(sens))
+resumo
+write.csv(resumo, file.path(outdir, "comparacao_resumo.csv"), row.names = FALSE)
+tempos %>% dplyr::group_by(metodo) %>% dplyr::summarise(segundos_media = mean(segundos))
+```
+
+# Calibração sob a hipótese nula
+
+```{r nula}
+set.seed(par$seed + 1)
+nul <- do.call(rbind, lapply(seq_len(par$n_null), function(b) {
+  grupos <- split(sample(pacientes), rep_len(seq_len(par$n_studies), length(pacientes)))
+  lst <- lapply(grupos, de_subset, permutar = TRUE); names(lst) <- paste0("S", seq_along(lst))
+  a <- todas_chamadas(lst, paste0("null", b))
+  message("nula ", b, " de ", par$n_null)
+  rbind(data.frame(rep = b, metodo = names(a$calls), FDR05 = sapply(a$calls, length)),
+        data.frame(rep = b, metodo = "Estudo pequeno isolado", FDR05 = mean(sapply(a$calls_isol, length))))
+}))
+write.csv(nul, file.path(outdir, "comparacao_nula.csv"), row.names = FALSE)
+nul %>% dplyr::group_by(metodo) %>% dplyr::summarise(media = mean(FDR05), maximo = max(FDR05)) %>% dplyr::arrange(media)
+```
+
+# Gráfico
+
+```{r grafico}
+p <- res %>% dplyr::mutate(metodo = reorder(metodo, sensibilidade)) %>%
+  ggplot(aes(sensibilidade, metodo)) + geom_boxplot(outlier.size = 0.6) +
+  facet_wrap(~ referencia, labeller = as_labeller(c(ampla = "Referência ampla (FDR < 0,05)",
+                                                    estrita = "Referência estrita (FDR < 0,01, |log2FC| > 1)"))) +
+  labs(x = "Sensibilidade (20 repetições)", y = NULL) + theme_bw(11)
+ggsave(file.path(outdir, "comparacao_sensibilidade.pdf"), p, width = 10, height = 4.5); p
+```
+
+# Sessão
+
+```{r session}
+sessionInfo()
+```

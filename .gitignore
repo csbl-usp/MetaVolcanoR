@@ -20,3 +20,6 @@ vignettes/combining_*.html
 vignettes/RandomEffectModel_*.html
 vignettes/votecounting_*.html
 vignettes/*_files/
+
+# Saidas de analises locais (nao fazem parte do pacote)
+/results/

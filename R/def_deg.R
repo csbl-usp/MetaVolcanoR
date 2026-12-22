@@ -12,9 +12,9 @@
 #' @export
 #' @examples
 #' data(diffexplist)
-#' diffexp <- deg_def(diffexplist[[1]], "pvalue", "Log2FC", 0.05, 0)
+#' diffexp <- def_deg(diffexplist[[1]], "pvalue", "Log2FC", 0.05, 0)
 #' table(diffexp[['deg']])
-deg_def <- function(diffexp, pcriteria, foldchangecol, pv, fc) {
+def_deg <- function(diffexp, pcriteria, foldchangecol, pv, fc) {
 
     if(pcriteria == "pv") {
 	
@@ -34,4 +34,18 @@ deg_def <- function(diffexp, pcriteria, foldchangecol, pv, fc) {
 	          ifelse(as.numeric(!!as.name(pcriteria)) < pv 
 			 & as.numeric(!!as.name(foldchangecol)) > fc, 1, 0)))
     }
+}
+
+#' Deprecated: use \code{def_deg()}
+#'
+#' \code{deg_def()} was renamed to \code{\link{def_deg}} in MetaVolcanoR
+#' 1.0.3, matching the name used in the package description. It still works
+#' but gives a deprecation warning and will be removed in a future version.
+#' @inheritParams def_deg
+#' @return \code{data.table/data.frame} with a new deg variable
+#' @keywords internal
+#' @export
+deg_def <- function(diffexp, pcriteria, foldchangecol, pv, fc) {
+    .Deprecated("def_deg", package = "MetaVolcanoR")
+    def_deg(diffexp, pcriteria, foldchangecol, pv, fc)
 }

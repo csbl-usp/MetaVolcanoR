@@ -1,0 +1,367 @@
+---
+title: "MetaVolcanoR: análises que faltam para o artigo"
+subtitle: "Fase aguda sem filtro de outliers, robustez, validação com referência estrita e cronicidade exploratória"
+author: "Bárbara Marinho, Izabela Mamede, Helder I. Nakaya et al."
+date: "`r Sys.Date()`"
+params:
+  data_dir: "data"   # pasta com as tabelas de entrada (relativa a este arquivo)
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+    number_sections: true
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width = 8, fig.height = 5)
+```
+
+> **Perguntas que este script responde**
+>
+> | Parte | Pergunta |
+> |---|---|
+> | 1 | Quantos genes perderam o p-valor pelo filtro de outliers do DESeq2 (ex.: ISG15)? Os resultados mudam sem esse filtro? |
+> | 2 | Os genes significativos na meta mantêm direção e significância ao retirar cada estudo? (critério 3) |
+> | 3 | A vantagem do REM na validação se mantém com uma referência estrita (FDR < 0,01 e \|log2FC\| > 1)? |
+> | 4 | Existe sinal de cronicidade compartilhado entre Réunion, Itabuna e Rio? (exploratória) |
+>
+> Todas as análises usam `cooksCutoff = FALSE` no DESeq2, para que nenhum gene fique sem
+> p-valor por causa de uma amostra discrepante. Os números da validação vão mudar pouco em
+> relação à versão anterior; os do artigo passam a ser os desta versão.
+>
+> **Arquivos necessários na pasta:** `amostras_nicaragua_SRP109111.csv`,
+> `feira_acute_vs_control_TableS4.csv` e as tabelas da parte crônica (caminhos no bloco 4).
+>
+> **Tempo:** partes 1, 2 e 4 em poucos minutos; parte 3 (validação) de 1 a 3 horas.
+> Para pular a parte 3, use `par$rodar_validacao <- FALSE`.
+
+# Pacotes e parâmetros
+
+```{r packages}
+suppressPackageStartupMessages({
+  library(MetaVolcanoR); library(recount3); library(DESeq2); library(SummarizedExperiment)
+  library(BiocParallel); library(dplyr); library(tidyr); library(readr); library(ggplot2)
+  library(fgsea); library(msigdbr)
+})
+outdir <- "results_finais"; dir.create(outdir, showWarnings = FALSE)
+
+par <- list(seed = 42, seed_val = 2026, fdr = 0.05, min_count = 10, cooksCutoff = FALSE,
+            fdr_method = "BH", vote_pvalue = 0.05, vote_foldchange = 0.5,
+            fgsea_minSize = 10, fgsea_maxSize = 500, fgsea_nPermSimple = 10000,
+            rodar_validacao = TRUE, n_rep = 20, n_null = 10, n_studies = 4, vote_min = 3,
+            ref_estrita_fdr = 0.01, ref_estrita_lfc = 1, ncores = 2)
+write.csv(data.frame(parametro = names(par), valor = unlist(par)),
+          file.path(outdir, "parametros.csv"), row.names = FALSE)
+register(MulticoreParam(par$ncores))     # no Windows: SnowParam(par$ncores)
+packageVersion("MetaVolcanoR")
+
+hm <- tryCatch(msigdbr(species = "Homo sapiens", collection = "H"),
+               error = function(e) msigdbr(species = "Homo sapiens", category = "H"))
+hm_list <- split(hm$gene_symbol, hm$gs_name)
+gsea_rank <- function(fcv, pv, sym) {
+  r <- sign(fcv) * -log10(pv + 1e-300); names(r) <- sym
+  r <- sort(r[is.finite(r)], decreasing = TRUE); r <- r[!duplicated(names(r))]
+  set.seed(par$seed)
+  fgsea(hm_list, r, minSize = par$fgsea_minSize, maxSize = par$fgsea_maxSize,
+        nPermSimple = par$fgsea_nPermSimple) %>% as.data.frame() %>% dplyr::select(pathway, NES, padj)
+}
+add_ci <- function(d) { d$CI.L <- d$Log2FC - 1.96 * d$SE; d$CI.R <- d$Log2FC + 1.96 * d$SE; d }
+
+run_rem <- function(lst, job, draw = "PDF") {
+  lst <- lapply(lst, function(d) d[, c("Symbol", "Log2FC", "pvalue", "CI.L", "CI.R")])
+  args <- list(diffexp = lst, pcriteria = "pvalue", foldchangecol = "Log2FC",
+               genenamecol = "Symbol", geneidcol = NULL, collaps = FALSE,
+               llcol = "CI.L", rlcol = "CI.R", vcol = NULL, cvar = TRUE,
+               metathr = 0.01, jobname = job, outputfolder = outdir, draw = draw, ncores = 1)
+  if ("fdr_method" %in% names(formals(rem_mv))) args$fdr_method <- par$fdr_method
+  r <- do.call(rem_mv, args)
+  if (!"randomP.adjust" %in% names(r@metaresult))
+    r@metaresult$randomP.adjust <- p.adjust(r@metaresult$randomP, method = par$fdr_method)
+  k <- table(unlist(lapply(lst, `[[`, "Symbol")))
+  r@metaresult$k <- as.integer(k[r@metaresult$Symbol])
+  r
+}
+```
+
+# Parte 1. Fase aguda sem filtro de outliers
+
+```{r recount3}
+hp <- available_projects(organism = "human")
+get_rse <- function(p) {
+  rse <- create_rse(subset(hp, project == p & project_type == "data_sources"), type = "gene")
+  assay(rse, "counts") <- transform_counts(rse); rse
+}
+rse_nic <- get_rse("SRP109111"); rse_ne <- get_rse("SRP183186")
+
+am <- read.csv(file.path(params$data_dir, "amostras_nicaragua_SRP109111.csv"))
+cd_nic <- as.data.frame(colData(rse_nic))["external_id"]
+cd_nic <- cbind(cd_nic, am[match(cd_nic$external_id, am$run), c("patient", "phase", "tech_rep")])
+cd_nic$patient <- factor(cd_nic$patient); cd_nic$phase <- factor(cd_nic$phase, levels = c("conv", "acute"))
+
+cd_ne <- as.data.frame(colData(rse_ne))
+regra_saudavel <- "healthy|control|uninfected|negative"
+cd_ne$group <- factor(ifelse(grepl(regra_saudavel, paste(cd_ne$sra.sample_attributes, cd_ne$sra.sample_title),
+                                   ignore.case = TRUE), "healthy", "acute"), levels = c("healthy", "acute"))
+stopifnot(identical(as.vector(table(cd_ne$group)), c(20L, 39L)))
+```
+
+```{r deseq-acute}
+filtra <- function(cts, grupo) rowSums(cts >= par$min_count) >= min(table(grupo))
+to_mv <- function(res, rse) {
+  r <- as.data.frame(res); r$Symbol <- rowData(rse)$gene_name[match(rownames(r), rownames(rse))]
+  r %>% dplyr::filter(!is.na(Symbol), is.finite(pvalue), is.finite(lfcSE)) %>%
+    dplyr::group_by(Symbol) %>% dplyr::slice_min(pvalue, n = 1, with_ties = FALSE) %>% dplyr::ungroup() %>%
+    dplyr::transmute(Symbol, Log2FC = log2FoldChange, pvalue, padj, SE = lfcSE) %>% as.data.frame() %>% add_ci()
+}
+compara_cooks <- function(dds, contraste, rse) {
+  r_def <- results(dds, contrast = contraste)
+  r_sem <- results(dds, contrast = contraste, cooksCutoff = par$cooksCutoff)
+  perdidos <- rownames(r_def)[is.na(r_def$pvalue) & !is.na(r_sem$pvalue)]
+  list(res = r_sem, perdidos = rowData(rse)$gene_name[match(perdidos, rownames(rse))])
+}
+
+dds_nic <- DESeqDataSetFromMatrix(round(assay(rse_nic, "counts")), cd_nic, ~ patient + phase)
+dds_nic <- collapseReplicates(dds_nic, groupby = paste(cd_nic$patient, cd_nic$phase), run = cd_nic$external_id)
+dds_nic <- DESeq(dds_nic[filtra(counts(dds_nic), dds_nic$phase), ], quiet = TRUE, parallel = TRUE)
+cn <- compara_cooks(dds_nic, c("phase", "acute", "conv"), rse_nic)
+
+dds_ne <- DESeqDataSetFromMatrix(round(assay(rse_ne, "counts")), cd_ne, ~ group)
+dds_ne <- DESeq(dds_ne[filtra(counts(dds_ne), dds_ne$group), ], quiet = TRUE, parallel = TRUE)
+cne <- compara_cooks(dds_ne, c("group", "acute", "healthy"), rse_ne)
+
+# Genes que estavam sem p-valor por causa do filtro de outliers
+c(Nicaragua = length(cn$perdidos), Nordeste = length(cne$perdidos))
+"ISG15" %in% cn$perdidos
+writeLines(cn$perdidos,  file.path(outdir, "genes_recuperados_Nicaragua.txt"))
+writeLines(cne$perdidos, file.path(outdir, "genes_recuperados_Nordeste.txt"))
+
+fe <- read.csv(file.path(params$data_dir, "feira_acute_vs_control_TableS4.csv"))
+deg_feira <- fe %>% dplyr::transmute(Symbol, Log2FC = logFC, pvalue = pchisq(LR, 1, lower.tail = FALSE),
+                                     padj = NA_real_, SE = abs(logFC) / sqrt(LR)) %>% add_ci()
+
+# Prefixos A_, B_, C_ mantêm a ordem dos rótulos no gráfico de barras da contagem de votos
+deg <- list(A_Nordeste = to_mv(cne$res, rse_ne), B_Nicaragua = to_mv(cn$res, rse_nic), C_Feira = deg_feira)
+for (n in names(deg)) write.csv(deg[[n]], file.path(outdir, paste0("DEG_", n, ".csv")), row.names = FALSE)
+data.frame(estudo = names(deg), genes = sapply(deg, nrow),
+           FDR05 = sapply(deg, function(d) sum(d$padj < par$fdr, na.rm = TRUE)))
+
+isg <- c("IFI27", "ISG15", "RSAD2", "IFI44L", "OAS1", "SIGLEC1", "CXCL10", "MX1")
+isg_tab <- sapply(deg, function(d) round(d$Log2FC[match(isg, d$Symbol)], 2)); rownames(isg_tab) <- isg
+isg_tab
+write.csv(isg_tab, file.path(outdir, "ISGs_direcao.csv"))
+```
+
+## REM, ganho e forest plots
+
+```{r rem-acute}
+rem <- run_rem(deg, "aguda_REM_v2")
+mr <- rem@metaresult; write.csv(mr, file.path(outdir, "REM_aguda_v2.csv"), row.names = FALSE)
+ggsave(file.path(outdir, "REM_aguda_v2.pdf"), rem@MetaVolcano, width = 7, height = 6)
+table(mr$k)
+
+mrk <- mr %>% dplyr::filter(k >= 2, !error)
+meta_sig <- mrk %>% dplyr::filter(randomP.adjust < par$fdr)
+sig_any <- union(unlist(lapply(deg[1:2], function(d) d$Symbol[!is.na(d$padj) & d$padj < par$fdr])), deg$C_Feira$Symbol)
+ganho <- meta_sig %>% dplyr::filter(!Symbol %in% sig_any)
+c(genes_k2 = nrow(mrk), meta_FDR05 = nrow(meta_sig), meta_FDR05_up = sum(meta_sig$randomSummary > 0),
+  so_na_meta = nrow(ganho), so_na_meta_concord = sum(abs(ganho$signcon) == ganho$k),
+  so_na_meta_absFC_mediana = round(median(abs(ganho$randomSummary)), 2))
+write.csv(ganho, file.path(outdir, "genes_so_na_meta_v2.csv"), row.names = FALSE)
+
+for (g in intersect(isg, mr$Symbol))
+  draw_forest(remres = rem, gene = g, genecol = "Symbol", foldchangecol = "Log2FC",
+              llcol = "CI.L", rlcol = "CI.R", jobname = paste0("forest_v2_", g), outputfolder = outdir, draw = "PDF")
+
+meta_vote <- votecount_mv(diffexp = lapply(deg, function(d) d[, c("Symbol", "Log2FC", "pvalue")]),
+  pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol", pvalue = par$vote_pvalue,
+  foldchange = par$vote_foldchange, metathr = 0.01, collaps = FALSE, jobname = "aguda_vote_v2",
+  outputfolder = outdir, draw = "PDF")
+meta_comb <- combining_mv(diffexp = lapply(deg, function(d) d[, c("Symbol", "Log2FC", "pvalue")]),
+  pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol", metafc = "Mean",
+  metathr = 0.01, collaps = FALSE, jobname = "aguda_comb_v2", outputfolder = outdir, draw = "PDF")
+
+gs <- list(meta = with(mrk, gsea_rank(randomSummary, randomP, Symbol)),
+           Nordeste = with(deg$A_Nordeste, gsea_rank(Log2FC, pvalue, Symbol)),
+           Nicaragua = with(deg$B_Nicaragua, gsea_rank(Log2FC, pvalue, Symbol)))
+comp <- Reduce(function(a, b) dplyr::full_join(a, b, by = "pathway"), lapply(names(gs), function(n) {
+  x <- gs[[n]]; names(x)[2:3] <- paste0(c("NES_", "padj_"), n); x })) %>% dplyr::arrange(padj_meta)
+write.csv(comp, file.path(outdir, "GSEA_aguda_v2.csv"), row.names = FALSE)
+sapply(gs, function(x) sum(x$padj < par$fdr)); cor(comp$NES_Nordeste, comp$NES_Nicaragua, use = "complete.obs")
+```
+
+# Parte 2. Robustez: retirar cada estudo (critério 3)
+
+Para cada gene significativo na meta completa (FDR < 0,05, k ≥ 2), verifica se, sem cada
+estudo, mantém a direção e continua com p nominal < 0,05 e FDR < 0,05. Também repete o GSEA.
+
+```{r loo}
+loo <- lapply(names(deg), function(o) run_rem(deg[setdiff(names(deg), o)], paste0("loo_sem_", o), draw = "PDF"))
+names(loo) <- paste0("sem_", names(deg))
+rob <- t(sapply(loo, function(r) {
+  m <- r@metaresult[match(meta_sig$Symbol, r@metaresult$Symbol), ]
+  ok <- !is.na(m$randomSummary)
+  c(genes_avaliados = sum(ok),
+    mesma_direcao   = mean(sign(m$randomSummary[ok]) == sign(meta_sig$randomSummary[ok])),
+    p_nominal_05    = mean(m$randomP[ok] < 0.05),
+    FDR_05          = mean(m$randomP.adjust[ok] < par$fdr))
+}))
+round(rob, 3)
+write.csv(rob, file.path(outdir, "robustez_retirar_estudo.csv"))
+
+gs_loo <- lapply(loo, function(r) { m <- r@metaresult %>% dplyr::filter(!error)
+  with(m, gsea_rank(randomSummary, randomP, Symbol)) })
+sig_meta <- gs$meta$pathway[gs$meta$padj < par$fdr]
+sapply(gs_loo, function(x) { y <- x[match(sig_meta, x$pathway), ]
+  c(mantidos_padj05 = sum(y$padj < par$fdr, na.rm = TRUE), de = length(sig_meta)) })
+```
+
+# Parte 3. Validação com referência ampla e estrita
+
+```{r validacao, eval = par$rodar_validacao}
+dds_all <- DESeqDataSetFromMatrix(round(assay(rse_nic, "counts")), cd_nic, ~ patient + phase)
+dds_all <- collapseReplicates(dds_all, groupby = paste(cd_nic$patient, cd_nic$phase), run = cd_nic$external_id)
+dds_all <- dds_all[rowSums(counts(dds_all) >= par$min_count) >= 10, ]
+dds_all <- DESeq(dds_all, quiet = TRUE, parallel = TRUE)
+ref <- as.data.frame(results(dds_all, contrast = c("phase", "acute", "conv"), cooksCutoff = par$cooksCutoff))
+ref$gene_id <- rownames(ref); ref$Symbol <- rowData(rse_nic)$gene_name[match(ref$gene_id, rownames(rse_nic))]
+truths <- list(
+  ampla   = ref$gene_id[!is.na(ref$padj) & ref$padj < par$fdr],
+  estrita = ref$gene_id[!is.na(ref$padj) & ref$padj < par$ref_estrita_fdr & abs(ref$log2FoldChange) > par$ref_estrita_lfc])
+sapply(truths, length)
+write.csv(ref, file.path(outdir, "referencia_coorte_completa_v2.csv"), row.names = FALSE)
+
+pacientes <- levels(dds_all$patient)
+de_subset <- function(pts, permutar = FALSE) {
+  d <- dds_all[, dds_all$patient %in% pts]; d$patient <- droplevels(d$patient)
+  if (permutar) { flip <- sample(levels(d$patient), floor(nlevels(d$patient) / 2)); i <- d$patient %in% flip
+    d$phase[i] <- ifelse(d$phase[i] == "acute", "conv", "acute") }
+  design(d) <- ~ patient + phase; d <- DESeq(d, quiet = TRUE)
+  r <- as.data.frame(results(d, contrast = c("phase", "acute", "conv"), cooksCutoff = par$cooksCutoff))
+  r$gene_id <- rownames(r)
+  r %>% dplyr::filter(is.finite(pvalue), is.finite(lfcSE)) %>%
+    dplyr::transmute(gene_id, Log2FC = log2FoldChange, pvalue, padj,
+                     CI.L = log2FoldChange - 1.96 * lfcSE, CI.R = log2FoldChange + 1.96 * lfcSE)
+}
+meta_all <- function(lst, tag) {
+  a <- list(diffexp = lapply(lst, function(d) d[, c("gene_id", "Log2FC", "pvalue", "CI.L", "CI.R")]),
+            pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "gene_id", geneidcol = NULL,
+            collaps = FALSE, llcol = "CI.L", rlcol = "CI.R", vcol = NULL, cvar = TRUE, metathr = 0.01,
+            jobname = paste0("rem_", tag), outputfolder = tempdir(), draw = "PDF", ncores = par$ncores)
+  if ("fdr_method" %in% names(formals(rem_mv))) a$fdr_method <- par$fdr_method
+  rem <- do.call(rem_mv, a)@metaresult
+  if (!"randomP.adjust" %in% names(rem)) rem$randomP.adjust <- p.adjust(rem$randomP, par$fdr_method)
+  vc <- lapply(lst, function(d) d[, c("gene_id", "Log2FC", "pvalue")])
+  comb <- combining_mv(diffexp = vc, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "gene_id",
+    metafc = "Mean", metathr = 0.01, collaps = FALSE, jobname = paste0("comb_", tag),
+    outputfolder = tempdir(), draw = "PDF")@metaresult
+  comb$metap.adjust <- p.adjust(comb$metap, par$fdr_method)
+  vote <- votecount_mv(diffexp = vc, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "gene_id",
+    pvalue = 0.05, foldchange = 0, metathr = 0.01, collaps = FALSE, jobname = paste0("vote_", tag),
+    outputfolder = tempdir(), draw = "PDF")@metaresult
+  list(rem = rem, comb = comb, vote = vote)
+}
+metricas <- function(ids, metodo, b) do.call(rbind, lapply(names(truths), function(t) {
+  tp <- sum(ids %in% truths[[t]])
+  data.frame(rep = b, metodo = metodo, referencia = t, chamados = length(ids), VP = tp,
+             sensibilidade = tp / length(truths[[t]]), precisao = if (length(ids)) tp / length(ids) else NA)
+}))
+
+set.seed(par$seed_val); res_list <- list()
+for (b in seq_len(par$n_rep)) {
+  grupos <- split(sample(pacientes), rep_len(seq_len(par$n_studies), length(pacientes)))
+  lst <- lapply(grupos, de_subset); names(lst) <- paste0("S", seq_along(lst))
+  m <- meta_all(lst, paste0("rep", b))
+  out <- lapply(lst, function(d) metricas(d$gene_id[!is.na(d$padj) & d$padj < par$fdr], "estudo isolado", b))
+  out$rem  <- metricas(m$rem$gene_id[m$rem$randomP.adjust < par$fdr], "REM", b)
+  out$comb <- metricas(m$comb$gene_id[m$comb$metap.adjust < par$fdr], "Fisher", b)
+  out$vote <- metricas(m$vote$gene_id[m$vote$ndeg >= par$vote_min], "votos (>= 3/4)", b)
+  res_list[[b]] <- do.call(rbind, out)
+  message("repetição ", b, " de ", par$n_rep)
+}
+res_val <- do.call(rbind, res_list)
+write.csv(res_val, file.path(outdir, "validacao_metricas_v2.csv"), row.names = FALSE)
+
+resumo_val <- res_val %>% dplyr::group_by(referencia, metodo) %>%
+  dplyr::summarise(chamados = mean(chamados), sens_media = mean(sensibilidade), sens_dp = sd(sensibilidade),
+                   prec_media = mean(precisao, na.rm = TRUE), .groups = "drop") %>%
+  dplyr::arrange(referencia, dplyr::desc(sens_media))
+resumo_val
+write.csv(resumo_val, file.path(outdir, "validacao_resumo_v2.csv"), row.names = FALSE)
+
+res_val %>% dplyr::filter(metodo %in% c("REM", "estudo isolado")) %>%
+  dplyr::group_by(referencia, rep) %>%
+  dplyr::summarise(REM = sensibilidade[metodo == "REM"], melhor = max(sensibilidade[metodo == "estudo isolado"]), .groups = "drop") %>%
+  dplyr::group_by(referencia) %>% dplyr::summarise(REM_maior = mean(REM > melhor), razao = mean(REM / melhor))
+
+set.seed(par$seed_val + 1)
+nul <- do.call(rbind, lapply(seq_len(par$n_null), function(b) {
+  grupos <- split(sample(pacientes), rep_len(seq_len(par$n_studies), length(pacientes)))
+  lst <- lapply(grupos, de_subset, permutar = TRUE); m <- meta_all(lst, paste0("null", b))
+  message("nula ", b, " de ", par$n_null)
+  data.frame(rep = b, REM_FDR05 = sum(m$rem$randomP.adjust < par$fdr, na.rm = TRUE),
+             REM_prop_p05 = mean(m$rem$randomP < 0.05, na.rm = TRUE),
+             Fisher_FDR05 = sum(m$comb$metap.adjust < par$fdr, na.rm = TRUE),
+             isolado_FDR05 = mean(sapply(lst, function(d) sum(d$padj < par$fdr, na.rm = TRUE))))
+}))
+colMeans(nul[, -1]); write.csv(nul, file.path(outdir, "calibracao_nula_v2.csv"), row.names = FALSE)
+```
+
+# Parte 4. Cronicidade (exploratória)
+
+Contrastes diferentes: Réunion compara crônicos estabelecidos com recuperados (12–15 anos após
+a infecção); Itabuna e Rio comparam, na fase aguda, quem vai cronificar com quem não vai.
+Réunion e Rio são listas filtradas.
+
+```{r cronica}
+arq <- c(Reuniao = file.path(params$data_dir, "reunion_cc_vs_ncc.csv"),
+         Itabuna = file.path(params$data_dir, "itabuna_cc_vs_rc.csv"),
+         Rio_D0  = file.path(params$data_dir, "rio_acute.csv"))
+le <- function(p) { d <- readr::read_csv(p, show_col_types = FALSE)
+  if (!"SE" %in% names(d)) d$SE <- NA_real_
+  d %>% dplyr::transmute(Symbol = as.character(Symbol), Log2FC, pvalue, SE) %>%
+    dplyr::filter(!is.na(Symbol), Symbol != "", !is.na(Log2FC), !is.na(pvalue)) %>%
+    dplyr::group_by(Symbol) %>% dplyr::slice_min(pvalue, n = 1, with_ties = FALSE) %>% dplyr::ungroup() %>% as.data.frame() }
+cr <- lapply(arq, le)
+cr$Rio_D0$SE <- abs(cr$Rio_D0$Log2FC) / qnorm(cr$Rio_D0$pvalue / 2, lower.tail = FALSE)
+cr <- lapply(cr, add_ci)
+names(cr) <- c("A_Reuniao", "B_Itabuna", "C_Rio_D0")
+sapply(cr, nrow)
+
+# Sobreposição e concordância de direção nos genes em comum
+pares <- combn(names(cr), 2, simplify = FALSE)
+concord <- do.call(rbind, lapply(pares, function(p) {
+  g <- intersect(cr[[p[1]]]$Symbol, cr[[p[2]]]$Symbol)
+  a <- cr[[p[1]]][match(g, cr[[p[1]]]$Symbol), ]; b <- cr[[p[2]]][match(g, cr[[p[2]]]$Symbol), ]
+  data.frame(par = paste(p, collapse = " x "), genes_comuns = length(g),
+             mesma_direcao = mean(sign(a$Log2FC) == sign(b$Log2FC)),
+             binom_p = if (length(g)) binom.test(sum(sign(a$Log2FC) == sign(b$Log2FC)), length(g))$p.value else NA)
+}))
+concord
+write.csv(concord, file.path(outdir, "cronica_concordancia.csv"), row.names = FALSE)
+
+rem_cr <- run_rem(cr, "cronica_REM")
+mrc <- rem_cr@metaresult; table(mrc$k)
+mrc %>% dplyr::filter(k >= 2, !error) %>% dplyr::arrange(randomP) %>% head(20)
+write.csv(mrc, file.path(outdir, "cronica_REM.csv"), row.names = FALSE)
+
+vote_cr <- votecount_mv(diffexp = lapply(cr, function(d) d[, c("Symbol", "Log2FC", "pvalue")]),
+  pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol", pvalue = par$vote_pvalue,
+  foldchange = par$vote_foldchange, metathr = 0.01, collaps = FALSE, jobname = "cronica_vote",
+  outputfolder = outdir, draw = "PDF")
+table(vote_cr@metaresult$ndeg)
+# genes alterados em 2 ou mais estudos, com a mesma direção
+vote_cr@metaresult %>% dplyr::filter(ndeg >= 2, abs(ddeg) == ndeg) %>% dplyr::arrange(-abs(idx)) %>% head(30)
+
+gs_cr <- list(meta_k2 = with(dplyr::filter(mrc, k >= 2, !error), gsea_rank(randomSummary, randomP, Symbol)),
+              Itabuna = with(cr$B_Itabuna, gsea_rank(Log2FC, pvalue, Symbol)))
+sapply(gs_cr, nrow); sapply(gs_cr, function(x) sum(x$padj < par$fdr))
+```
+
+# Sessão
+
+```{r session}
+list.files(outdir); sessionInfo()
+```

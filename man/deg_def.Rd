@@ -2,7 +2,7 @@
 % Please edit documentation in R/def_deg.R
 \name{deg_def}
 \alias{deg_def}
-\title{A DEG definition function}
+\title{Deprecated: use \code{def_deg()}}
 \usage{
 deg_def(diffexp, pcriteria, foldchangecol, pv, fc)
 }
@@ -21,13 +21,8 @@ deg_def(diffexp, pcriteria, foldchangecol, pv, fc)
 \code{data.table/data.frame} with a new deg variable
 }
 \description{
-This function creates a new variable indicating DEGs as -1, 0, 1 based on the
-user-defined foldchange and p-value criteria
+\code{deg_def()} was renamed to \code{\link{def_deg}} in MetaVolcanoR
+1.0.3, matching the name used in the package description. It still works
+but gives a deprecation warning and will be removed in a future version.
 }
-\examples{
-data(diffexplist)
-diffexp <- deg_def(diffexplist[[1]], "pvalue", "Log2FC", 0.05, 0)
-table(diffexp[['deg']])
-}
-\keyword{DEG}
-\keyword{definition}
+\keyword{internal}

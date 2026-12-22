@@ -2,10 +2,10 @@
 % Please edit documentation in R/remodel.R
 \name{remodel}
 \alias{remodel}
-\title{A function to model foldchange variance along several studies  
+\title{A function to model foldchange variance along several studies
 This function calculate the REM-summary fold-change}
 \usage{
-remodel(gene, foldchangecol, vcol)
+remodel(gene, foldchangecol, vcol, test = c("z", "knha"))
 }
 \arguments{
 \item{gene}{named vector with foldchanges and variances <vector<}
@@ -13,18 +13,26 @@ remodel(gene, foldchangecol, vcol)
 \item{foldchangecol}{the column name of the foldchange variable <string>}
 
 \item{vcol}{name of the fold change variance variable <string>}
+
+\item{test}{test for the summary effect, passed to \code{metafor::rma()}:
+\code{"z"} (default, standard normal) or \code{"knha"}
+(Hartung-Knapp-Sidik-Jonkman adjustment, t distribution with k - 1
+degrees of freedom). See \code{\link{rem_mv}} <string>}
 }
 \value{
-\code{data.frame} with REM results for a gene
+\code{data.frame} with REM results for a gene, including the
+        between-study variance (\code{het_tau2}) and the percentage of
+        total variability due to heterogeneity (\code{het_I2}, 0-100)
 }
 \description{
-A function to model foldchange variance along several studies  
+A function to model foldchange variance along several studies
 This function calculate the REM-summary fold-change
 }
 \examples{
-g <- data.frame('Symbol'="XGENE", 'Log2FC_1'=1.2, 'Log2FC'=0.8, 
+g <- data.frame('Symbol'="XGENE", 'Log2FC_1'=1.2, 'Log2FC'=0.8,
                 'vi_1'=0.01, 'vi_2'=0.1)
 remodel(g, 'Log2FC', 'vi')
+remodel(g, 'Log2FC', 'vi', test = "knha")
 }
 \keyword{REM}
 \keyword{summary}
