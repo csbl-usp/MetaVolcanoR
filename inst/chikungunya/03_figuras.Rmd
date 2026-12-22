@@ -1,0 +1,1074 @@
+---
+title: "MetaVolcanoR / CHIKV: figuras do manuscrito (versão BM) e análises complementares"
+params:
+  data_dir: "data"   # pasta com as tabelas de entrada (relativa a este arquivo)
+output:
+  html_document:
+    toc: true
+    toc_float: true
+---
+
+> **Objetivo.** Figuras do manuscrito com os mesmos painéis da versão BM, alterando apenas o que muda com os
+> dados atuais. Na versão de dezembro, a meta-análise aguda passou a ser o estudo principal:
+>
+> * **Fig. 2** (meta aguda: Nordeste, Nicarágua, Feira de Santana): os mesmos quatro painéis da antiga Fig. 2,
+>   com vulcões de eixos próprios (as coortes têm faixas de efeito muito diferentes) e meta-volcano dos genes
+>   medidos em pelo menos duas coortes.
+> * **Fig. 3** (crônica × aguda): sem mudança. O eixo "agudo" é a meta aguda de três coortes; C e D seguem sobre
+>   o ranking crônico.
+>
+> Material suplementar (ESM; página A4 deitada). A numeração segue a ordem de citação no texto:
+>
+> 1. **ESM 1** Validação por subamostragem (esquema do desenho feito no Illustrator, sensibilidade ×
+>    precisão, REM × melhor subconjunto, referência estrita), calibração nula e REM z × Hartung-Knapp;
+> 2. **ESM 2** Meta aguda, detalhes que não estão na Fig. 2: forests de três ISGs medidos nas três coortes,
+>    Hallmark por coorte e na meta, e retirada de cada coorte;
+> 3. **ESM 3** Meta crônica (Réunion, Itabuna, Rio D0): os quatro painéis da antiga Fig. 2;
+> 4. **ESM 4** Meta crônica: genes medidos por número de coortes (aguda × crônica), concordância de sinal
+>    entre pares de coortes, destino dos 140 genes de topo e Hallmark ao retirar cada coorte (pedido M1 do
+>    revisor; retirar Réunion equivale à meta prognóstica Itabuna + Rio);
+> 5. **ESM 5** Limitação: um estudo tecnicamente aberrante (QC, distribuição dos log2FC com genes de
+>    referência, resumo por gene sem × com GSE182287, forests e Hallmark sem × com).
+>
+> **Entradas:** `results_finais/` (inclui `robustez_retirar_estudo.csv`, `cronica_concordancia.csv`,
+> `validacao_metricas_v2.csv` e `calibracao_nula_v2.csv`), `results_macrofagos_v2/GSEA_comparacao.csv`
+> (meta com os três macrófagos), `results_macrofagos_v3/` (inclui `sensibilidade_com_estudo_excluido.csv`)
+> e as três tabelas crônicas. Opcional: `results_figuras/ESM_1a_esquema.png` (esquema do ESM 1a exportado
+> do Illustrator a 600 ppi; sem ele, o painel sai com uma moldura tracejada no lugar). **Saídas:** `results_figuras/`.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, fig.width = 10, fig.height = 8)
+```
+
+# Parâmetros e pacotes
+
+```{r packages}
+pkgs_cran <- c("dplyr", "tidyr", "readr", "ggplot2", "ggrepel", "patchwork", "metafor", "scales", "stringr", "png")
+pkgs_bioc <- c("fgsea", "msigdbr")
+for (p in pkgs_cran) if (!requireNamespace(p, quietly = TRUE)) install.packages(p)
+for (p in pkgs_bioc) if (!requireNamespace(p, quietly = TRUE)) BiocManager::install(p, update = FALSE, ask = FALSE)
+suppressPackageStartupMessages({
+  library(dplyr); library(tidyr); library(readr); library(ggplot2); library(ggrepel)
+  library(patchwork); library(metafor); library(fgsea); library(msigdbr); library(MetaVolcanoR)
+})
+
+par <- list(
+  seed = 42, fdr = 0.05,
+  lfc_volcano = 0.5,                    # cortes dos vulcões (Fig. 2A), iguais aos da figura antiga
+  xlim_volcano_cronica = 4,             # eixo x fixo em ±4 no ESM 3a (crônica), como na figura antiga
+  vote_pvalue = 0.05, vote_lfc = 0.5,   # classificação da Fig. 2B e do ESM 3b (mesmo critério da contagem de votos)
+  metathr = 0.01,                       # fração destacada no meta-volcano (igual ao rem_mv)
+  n_labels_volcano = 4, n_labels_meta = 12,
+  fgsea_nPermSimple = 10000, fgsea_minSize = 10, fgsea_maxSize = 500,
+  padj_fig3b = 0.1,                     # vermelho na Fig. 3B, como na figura antiga
+  lfc_discord = 0.5,                    # Fig. 3A: |log2FC| > 0,5 nas duas fases e sinais opostos
+  n_top_c8 = 10, n_top_tf = 7,          # Fig. 3C-D, como na figura antiga
+  fig3c_metodo = "gsea",                # "gsea" (ranking completo, como o GTRD) ou "ora" (consenso top 1%; sem conjuntos com padj < 0,05)
+  qc_prop_fdr = 0.5, qc_prop_lfc8 = 0.1,
+  dpi = 600)
+
+## Normas de arte da revista (Interdisciplinary Sciences: Computational Life Sciences, Springer):
+## largura 84 mm (1 coluna) ou 174 mm (2 colunas), altura máxima 234 mm; Arial/Helvetica de 8 a 12 pt
+## no tamanho final; linhas >= 0,3 pt; rótulos dos painéis em minúsculas (a, b, c); sem título dentro
+## da figura; arte combinada >= 600 dpi; vetorial preferencialmente em EPS; RGB.
+## Material suplementar: arquivos ESM_1.pdf, ESM_2.pdf..., citados no texto como "Online Resource 1".
+larg_mm <- 174; alt_max_mm <- 234
+# Material suplementar (ESM) não é diagramado pela revista: usamos página A4 deitada (até 270 x 190 mm),
+# o que deixa os painéis mais largos.
+larg_esm_mm <- 260; alt_max_esm_mm <- 190
+fonte <- "Arial"                         # no Linux sem Arial, use "Helvetica" ou "sans"
+pt_txt    <- 9                           # eixos, legendas e faixas (a revista aceita 8 a 12 pt)
+pt_titulo <- 10                          # títulos dos eixos
+pt_rotulo <- 8.5                         # nomes de genes/conjuntos dentro dos painéis (mínimo 8 pt)
+pt_tag    <- 12                          # letras dos painéis
+tam_txt <- pt_rotulo / ggplot2::.pt      # tamanho de geom_text em mm
+update_geom_defaults("text", list(family = fonte, size = tam_txt))
+update_geom_defaults(ggrepel::GeomTextRepel, list(family = fonte, size = tam_txt))
+
+dir_aguda <- "results_finais"
+dir_macro <- "results_macrofagos_v3"
+arq_gsea_mac_com <- "results_macrofagos_v2/GSEA_comparacao.csv"   # meta com MDM + U937 + THP-1
+arq_cronica <- c(A_Reuniao = file.path(params$data_dir, "reunion_cc_vs_ncc.csv"),
+                 B_Itabuna = file.path(params$data_dir, "itabuna_cc_vs_rc.csv"),
+                 C_Rio_D0  = file.path(params$data_dir, "rio_acute.csv"))
+outdir <- "results_figuras"; dir.create(outdir, showWarnings = FALSE)
+
+# Rótulos (os da crônica são os da figura antiga)
+lab_cr       <- c(A_Reuniao = "R\u00e9union (CC vs NCC)", B_Itabuna = "Itabuna (CC vs RC)", C_Rio_D0 = "Rio (CIJD vs non-CIJD)")
+lab_cr_curto <- c(A_Reuniao = "R\u00e9union (CC/NCC)",    B_Itabuna = "Itabuna (CC/RC)",    C_Rio_D0 = "Rio (CIJD)")
+lab_ag       <- c(A_Nordeste = "Northeast Brazil (acute vs healthy)", B_Nicaragua = "Nicaragua (acute vs convalescent)",
+                  C_Feira = "Feira de Santana (acute vs control)")
+lab_ag_curto <- c(A_Nordeste = "Northeast Brazil", B_Nicaragua = "Nicaragua", C_Feira = "Feira de Santana")
+lab_mac      <- c(A_MDM = "MDM (GSE193977)", B_U937 = "U937 (GSE182287)", C_THP1 = "THP-1 (GSE186564)")
+
+# Paleta das figuras antigas
+cor_up <- "#D6604D"; cor_dn <- "#6A51A3"; cor_ns <- "grey80"
+cor_deg <- c("a.Upregulated" = "#811820", "b.Unperturbed" = "#BEC1C0", "c.Downregulated" = "#083E46")
+cor_isg <- "#3B7DC4"; cor_disc <- "#C0392B"; cor_tf <- "#2A9D78"; cor_neg <- "#3F2A9B"; cor_pos <- "#811820"
+
+write.csv(data.frame(parametro = names(par), valor = sapply(par, paste, collapse = ";")),
+          file.path(outdir, "parametros_figuras.csv"), row.names = FALSE)
+```
+
+## Funções auxiliares
+
+```{r helpers}
+rd <- function(p) readr::read_csv(p, show_col_types = FALSE)
+add_ci <- function(d) { d$CI.L <- d$Log2FC - 1.96 * d$SE; d$CI.R <- d$Log2FC + 1.96 * d$SE; d }
+
+le_deg <- function(p) {
+  d <- readr::read_csv(p, show_col_types = FALSE)
+  if (!"padj" %in% names(d) && "FDR" %in% names(d)) d$padj <- d$FDR
+  if (!"SE" %in% names(d)) d$SE <- NA_real_
+  d %>% dplyr::filter(!is.na(Symbol), Symbol != "", !is.na(Log2FC), !is.na(pvalue)) %>%
+    dplyr::group_by(Symbol) %>% dplyr::slice_min(pvalue, n = 1, with_ties = FALSE) %>%
+    dplyr::ungroup() %>% as.data.frame()
+}
+
+run_rem <- function(lst, job) {
+  lst <- lapply(lst, function(d) d[, c("Symbol", "Log2FC", "pvalue", "CI.L", "CI.R")])
+  r <- rem_mv(diffexp = lst, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol",
+              geneidcol = NULL, collaps = FALSE, llcol = "CI.L", rlcol = "CI.R", vcol = NULL, cvar = TRUE,
+              metathr = par$metathr, jobname = job, outputfolder = outdir, draw = "PDF", ncores = 1)
+  m <- r@metaresult
+  m$randomP.adjust <- p.adjust(m$randomP, method = "BH")
+  k <- table(unlist(lapply(lst, `[[`, "Symbol")))
+  m$k <- as.integer(k[m$Symbol])
+  dplyr::filter(m, !error)
+}
+
+msig <- function(collection, subcollection = NULL) {
+  d <- tryCatch(msigdbr(species = "Homo sapiens", collection = collection, subcollection = subcollection),
+                error = function(e) msigdbr(species = "Homo sapiens", category = collection, subcategory = subcollection))
+  split(d$gene_symbol, d$gs_name)
+}
+hm_list <- msig("H")
+
+rank_stat <- function(fc, p, sym) {
+  r <- sign(fc) * -log10(p + 1e-300); names(r) <- sym
+  r <- r[is.finite(r) & !is.na(names(r))]
+  sort(r[!duplicated(names(r))], decreasing = TRUE)
+}
+run_gsea <- function(sets, r) {
+  set.seed(par$seed)
+  fgsea(sets, r, minSize = par$fgsea_minSize, maxSize = par$fgsea_maxSize,
+        nPermSimple = par$fgsea_nPermSimple) %>% as.data.frame()
+}
+gsea_rem <- function(m) run_gsea(hm_list, with(m, rank_stat(randomSummary, randomP, Symbol)))
+limpa_hallmark <- function(x) sub("^HALLMARK_", "", x)
+# siglas voltam a maiúsculas depois do str_to_sentence (ex.: "Tnfa signaling via nfkb" -> "TNFA signaling via NFKB")
+acr <- function(x) { for (s in c("TNFA", "NFKB", "IL6", "JAK", "STAT3", "STAT5", "IL2", "KRAS", "MYC", "E2F", "G2M", "UV",
+                                  "MTORC1", "PI3K", "AKT", "MTOR", "TGF", "DNA", "UPR", "P53", "WNT", "ROS"))
+  x <- gsub(paste0("\\b", s, "\\b"), s, x, ignore.case = TRUE); x }
+# nome de conjunto Hallmark legível: "HALLMARK_TNFA_SIGNALING_VIA_NFKB" -> "TNFA signaling via NFKB"
+nome_hm <- function(x, largura = 20) stringr::str_wrap(acr(stringr::str_to_sentence(gsub("_", " ", limpa_hallmark(x)))), largura)
+## Figuras principais: Fig2.eps (vetorial, fontes embutidas), Fig2.tif (600 dpi, LZW) e Fig2.pdf.
+## Suplementares (ESM): só PDF, como a revista recomenda. Medidas em mm, no tamanho final de impressão.
+salva <- function(p, nome, h_mm, w_mm = if (esm) larg_esm_mm else larg_mm, esm = FALSE) {
+  if (esm) stopifnot(w_mm <= 270, h_mm <= alt_max_esm_mm) else stopifnot(w_mm <= larg_mm, h_mm <= alt_max_mm)
+  arq <- function(ext) file.path(outdir, paste0(nome, ext))
+  ggsave(arq(".pdf"), p, width = w_mm, height = h_mm, units = "mm", device = cairo_pdf)
+  ggsave(arq(".png"), p, width = w_mm, height = h_mm, units = "mm", dpi = 300, bg = "white")   # prévia
+  if (!esm) {
+    ggsave(arq(".eps"), p, width = w_mm, height = h_mm, units = "mm", device = cairo_ps, fallback_resolution = par$dpi)
+    ggsave(arq(".tif"), p, width = w_mm, height = h_mm, units = "mm", dpi = par$dpi, bg = "white", device = "tiff", compression = "lzw")
+  }
+}
+tema_base <- theme(text = element_text(family = fonte, size = pt_txt, colour = "black"),
+                   axis.text = element_text(size = pt_txt, colour = "black"),
+                   axis.title = element_text(size = pt_titulo),
+                   legend.text = element_text(size = pt_txt), legend.title = element_text(size = pt_txt),
+                   strip.text = element_text(size = pt_txt), plot.tag = element_text(size = pt_tag, face = "bold"),
+                   legend.key.size = unit(3.5, "mm"),
+                   plot.margin = margin(12, 4, 4, 4))   # espaço para as letras dos painéis
+tema <- theme_bw(base_size = pt_txt, base_family = fonte) + theme(panel.grid.minor = element_blank()) + tema_base
+tema_cl <- theme_classic(base_size = pt_txt, base_family = fonte) + tema_base
+tags <- plot_annotation(tag_levels = "a")   # painéis em minúsculas
+# letras em negrito e 12 pt em todos os painéis (os embrulhados com wrap_elements() herdariam o tema padrão do ggplot)
+letras <- theme(plot.tag = element_text(family = fonte, size = pt_tag, face = "bold"))
+```
+
+## Construtor dos quatro painéis "estudos isolados + meta" (Fig. 2 aguda e ESM 3 crônica)
+
+```{r builder}
+painel_overview <- function(degs, lab, lab_curto, mr, gs, filtradas = character(0), xlim = NULL,
+                            escalas = "fixed") {
+  # escalas = "free": cada vulcão com os próprios eixos (estudos com faixas de efeito muito diferentes)
+  # siglas em maiúsculas depois do str_to_sentence (definida aqui para não depender de outro chunk)
+  siglas <- function(x) { for (s in c("TNFA", "NFKB", "IL6", "JAK", "STAT3", "STAT5", "IL2", "KRAS", "MYC", "E2F", "G2M",
+                                      "UV", "MTORC1", "PI3K", "AKT", "MTOR", "TGF", "DNA", "UPR", "P53", "WNT", "ROS"))
+    x <- gsub(paste0("\\b", s, "\\b"), s, x, ignore.case = TRUE); x }
+  ## A. Vulcões nos mesmos eixos. Em listas filtradas pelos autores sem FDR numérico,
+  ## todos os genes publicados contam como significativos.
+  lab <- setNames(sub(" (", "\n(", lab, fixed = TRUE), names(lab))
+  vol <- dplyr::bind_rows(lapply(names(degs), function(s) degs[[s]] %>%
+    dplyr::transmute(estudo = lab[s], Symbol, Log2FC, p = pmax(pvalue, 1e-300),
+                     padj = if (s %in% filtradas) ifelse(is.na(padj), 0, padj) else padj))) %>%
+    dplyr::mutate(estudo = factor(estudo, levels = lab), y = -log10(p),   # rótulo em duas linhas para caber em 9 pt
+                  classe = dplyr::case_when(padj < par$fdr & Log2FC >=  par$lfc_volcano ~ "Up",
+                                            padj < par$fdr & Log2FC <= -par$lfc_volcano ~ "Down",
+                                            TRUE ~ "NS"),
+                  classe = factor(classe, levels = c("Up", "Down", "NS")))
+  if (is.null(xlim)) xlim <- max(abs(vol$Log2FC))
+  vol$Log2FC_plot <- if (escalas == "free") vol$Log2FC else pmax(pmin(vol$Log2FC, xlim), -xlim)   # fora do eixo: na borda
+  n_rot <- if (escalas == "free") 2 else par$n_labels_volcano   # painéis com eixos livres: 2 rótulos por classe
+  rot <- vol %>% dplyr::filter(classe != "NS") %>% dplyr::group_by(estudo, classe) %>%
+    dplyr::slice_min(p, n = n_rot, with_ties = FALSE) %>% dplyr::ungroup()
+  pA <- ggplot(vol, aes(Log2FC_plot, y, colour = classe, shape = classe)) +
+    geom_point(data = dplyr::filter(vol, classe == "NS"), size = 0.5) +
+    geom_point(data = dplyr::filter(vol, classe != "NS"), size = 0.8) +
+    geom_vline(xintercept = c(-1, 1) * par$lfc_volcano, linetype = "dashed", colour = "grey50") +
+    geom_hline(yintercept = -log10(0.05), linetype = "dashed", colour = "grey50") +
+    (if (escalas == "free") list(
+      # eixos livres: rótulos dos genes down à esquerda de -0,5 e dos up à direita de +0,5, com contorno branco
+      geom_text_repel(data = dplyr::filter(rot, classe == "Down"), mapping = aes(Log2FC_plot, y, label = Symbol),
+                      inherit.aes = FALSE, colour = "black", fontface = "italic", min.segment.length = 0,
+                      segment.size = 0.3, box.padding = 0.3, max.overlaps = Inf, seed = 4,
+                      xlim = c(NA, -0.1), bg.colour = "white", bg.r = 0.12),
+      geom_text_repel(data = dplyr::filter(rot, classe == "Up"), mapping = aes(Log2FC_plot, y, label = Symbol),
+                      inherit.aes = FALSE, colour = "black", fontface = "italic", min.segment.length = 0,
+                      segment.size = 0.3, box.padding = 0.3, max.overlaps = Inf, seed = 4,
+                      xlim = c(0.1, NA), bg.colour = "white", bg.r = 0.12),
+      scale_y_continuous(expand = expansion(mult = c(0.03, 0.22))))
+     else geom_text_repel(data = rot, mapping = aes(Log2FC_plot, y, label = Symbol), inherit.aes = FALSE, colour = "black",
+                    fontface = "italic",
+                    min.segment.length = 0, segment.size = 0.4, max.overlaps = Inf)) +
+    scale_colour_manual(values = c(Up = cor_up, Down = cor_dn, NS = cor_ns), breaks = c("Up", "Down", "NS"), name = NULL) +
+    scale_shape_manual(values = c(Up = 17, Down = 18, NS = 16), breaks = c("Up", "Down", "NS"), name = NULL) +   # forma além da cor (leitura em tons de cinza)
+    (if (escalas == "free") scale_x_continuous(expand = expansion(mult = c(0.12, 0.32))) else scale_x_continuous(limits = c(-xlim, xlim))) +
+    facet_wrap(~ estudo, nrow = 1, scales = escalas) +
+    labs(x = expression(log[2]~fold~change), y = expression(-log[10]~p)) + tema +
+    theme(strip.background = element_rect(fill = "grey95"))
+
+  ## B. Número de genes por estudo (rótulos construídos aqui, sem draw_degbar, que troca os nomes)
+  fb <- dplyr::bind_rows(lapply(names(degs), function(s) degs[[s]] %>% dplyr::transmute(estudo = lab_curto[s],
+      Regulation = dplyr::case_when(pvalue < par$vote_pvalue & Log2FC >=  par$vote_lfc ~ "a.Upregulated",
+                                    pvalue < par$vote_pvalue & Log2FC <= -par$vote_lfc ~ "c.Downregulated",
+                                    TRUE ~ "b.Unperturbed")))) %>%
+    dplyr::count(estudo, Regulation) %>%
+    dplyr::mutate(estudo = factor(estudo, levels = lab_curto), Regulation = factor(Regulation, levels = names(cor_deg)))
+  pB <- ggplot(fb, aes(estudo, n, fill = Regulation)) + geom_col(width = 0.8) +
+    scale_fill_manual(values = cor_deg, labels = c("Up", "Unperturbed", "Down"), name = NULL) +
+    labs(x = NULL, y = "Number of features") +
+    tema_cl +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1), legend.position = "bottom",
+          legend.direction = "vertical")
+
+  ## C. Meta-volcano do REM (todos os genes estimados; destaque = 1% de menor p, como no rem_mv)
+  mv <- mr %>% dplyr::arrange(randomP) %>%
+    dplyr::mutate(y = -log10(pmax(randomP, 1e-300)), destaque = dplyr::row_number() <= ceiling(dplyr::n() * par$metathr))
+  rot_mv <- head(dplyr::filter(mv, destaque), par$n_labels_meta)
+  lim_sc <- max(abs(mv$signcon), na.rm = TRUE)
+  pC <- ggplot(mv, aes(randomSummary, y)) +
+    geom_point(data = dplyr::filter(mv, !destaque), colour = cor_ns, size = 0.6) +
+    geom_errorbar(data = dplyr::filter(mv, destaque), aes(xmin = randomCi.lb, xmax = randomCi.ub, colour = signcon),
+                  width = 0, linewidth = 0.4, orientation = "y") +
+    geom_point(data = dplyr::filter(mv, destaque), aes(colour = signcon), size = 0.7) +
+    geom_text_repel(data = rot_mv, aes(label = Symbol), fontface = "italic", max.overlaps = Inf,
+                    min.segment.length = 0, segment.size = 0.4, seed = 4,
+                    box.padding = if (escalas == "free") 0.45 else 0.25, force = if (escalas == "free") 3 else 1,
+                    bg.colour = if (escalas == "free") "white" else NA, bg.r = 0.12) +
+    scale_colour_gradient2(low = "#083E46", mid = "white", high = "#811820", midpoint = 0,
+                           limits = c(-lim_sc, lim_sc), name = "Sign consistency") +
+    scale_x_continuous(breaks = scales::breaks_width(3)) +   # -3, 0, 3, 6 (como na figura antiga)
+    labs(x = "Summary Fold-change", y = "-log10(Summary p-value)") + tema_cl
+
+  ## D. GSEA Hallmark do ranking do REM (conjuntos com padj < 0,05)
+  gd <- gs %>% dplyr::filter(padj < par$fdr) %>%
+    dplyr::mutate(set = stringr::str_wrap(siglas(stringr::str_to_sentence(gsub("_", " ", limpa_hallmark(pathway)))), 18),
+                  set = factor(set, levels = set[order(NES)]),
+                  sinal = ifelse(NES > 0, "pos", "neg"))
+  pD <- ggplot(gd, aes(NES, set)) +
+    geom_segment(aes(x = 0, xend = NES, yend = set), colour = "grey70", linewidth = 0.8) +
+    geom_point(aes(size = -log10(padj), colour = sinal)) +
+    scale_colour_manual(values = c(pos = cor_pos, neg = cor_neg), guide = "none") +
+    scale_size_continuous(name = expression(-log[10]~p[adj])) +
+    scale_x_continuous(n.breaks = 3, expand = expansion(mult = 0.15)) +   # poucos números no eixo estreito
+    labs(x = "NES", y = NULL) + tema
+
+  # Layout antigo: a em cima; b, c e d lado a lado embaixo.
+  # Para caber em 174 mm com letra de 9 pt: legendas de c e d embaixo do painel e nomes de d em duas linhas.
+  # wrap_elements(): os nomes de d não empurram o alinhamento dos demais painéis
+  # (patchwork::free() falha em algumas combinações de versões de ggplot2/patchwork)
+  pC <- pC + theme(legend.position = "bottom") +
+    guides(colour = guide_colourbar(title.position = "top", barwidth = unit(25, "mm"), barheight = unit(2.5, "mm")))
+  pD <- pD + theme(legend.position = "bottom", plot.margin = margin(22, 3, 3, 3))   # espaço para a letra d
+  pD_livre <- wrap_elements(full = pD)
+  list(fig = (pA / ((pB | pC | pD_livre) + plot_layout(widths = c(0.42, 1.3, 1.05)))) +
+         plot_layout(heights = c(1, 1.25)) + tags & letras,
+       destaque = mv$Symbol[mv$destaque], rotulos = rot_mv$Symbol)
+}
+```
+
+# Leitura dos dados
+
+```{r dados}
+cr <- lapply(arq_cronica, le_deg)
+# Rio publicou só log2FC e p: SE derivado do p bicaudal (mesma regra dos scripts anteriores)
+cr$C_Rio_D0$SE <- abs(cr$C_Rio_D0$Log2FC) / qnorm(cr$C_Rio_D0$pvalue / 2, lower.tail = FALSE)
+cr <- lapply(cr, add_ci)
+mr_cr <- readr::read_csv(file.path(dir_aguda, "cronica_REM.csv"), show_col_types = FALSE) %>% dplyr::filter(!error)
+
+deg_ag <- lapply(c(A_Nordeste = "DEG_A_Nordeste.csv", B_Nicaragua = "DEG_B_Nicaragua.csv", C_Feira = "DEG_C_Feira.csv"),
+                 function(f) le_deg(file.path(dir_aguda, f)))
+mr_ag <- readr::read_csv(file.path(dir_aguda, "REM_aguda_v2.csv"), show_col_types = FALSE) %>% dplyr::filter(!error)
+gsea_ag <- readr::read_csv(file.path(dir_aguda, "GSEA_aguda_v2.csv"), show_col_types = FALSE)
+gs_ag <- gsea_ag %>% dplyr::transmute(pathway, NES = NES_meta, padj = padj_meta)
+
+deg_mac <- lapply(c(A_MDM = "DEG_A_MDM.csv", B_U937 = "DEG_B_U937.csv", C_THP1 = "DEG_C_THP1.csv"),
+                  function(f) le_deg(file.path(dir_macro, f)))
+
+c(sapply(cr, nrow), sapply(deg_ag, nrow), sapply(deg_mac, nrow))
+table(k_cronica = mr_cr$k); table(k_aguda = mr_ag$k)
+```
+
+# Análises
+
+## GSEA da meta crônica
+
+```{r gsea-cronica}
+gs_cr <- gsea_rem(mr_cr)
+gs_cr %>% dplyr::filter(padj < par$fdr) %>% dplyr::select(pathway, NES, padj)
+write.csv(dplyr::select(gs_cr, -leadingEdge), file.path(outdir, "GSEA_cronica_meta3.csv"), row.names = FALSE)
+```
+
+## Sensibilidade da meta crônica: retirar cada coorte (M1)
+
+```{r loo-cronica}
+cenarios <- setNames(list(c("B_Itabuna", "C_Rio_D0"), c("A_Reuniao", "C_Rio_D0"), c("A_Reuniao", "B_Itabuna")),
+                     c("Without R\u00e9union\n(Itabuna + Rio)", "Without Itabuna\n(R\u00e9union + Rio)",
+                       "Without Rio\n(R\u00e9union + Itabuna)"))
+loo <- lapply(names(cenarios), function(n) {
+  m <- run_rem(cr[cenarios[[n]]], paste0("cronica_LOO_", gsub("[^A-Za-z]", "", n)))
+  list(rem = m, gsea = gsea_rem(m))
+}); names(loo) <- names(cenarios)
+
+# Conjuntos Hallmark: completa e cada cenário
+nes_loo <- dplyr::bind_rows(
+  gs_cr %>% dplyr::transmute(pathway, cenario = "All three cohorts", NES, padj),
+  dplyr::bind_rows(lapply(names(loo), function(n) loo[[n]]$gsea %>% dplyr::transmute(pathway, cenario = n, NES, padj))))
+sets_fig2 <- gs_cr$pathway[gs_cr$padj < par$fdr]
+retidos_sets <- nes_loo %>% dplyr::filter(pathway %in% sets_fig2) %>%
+  dplyr::left_join(gs_cr %>% dplyr::select(pathway, NES_full = NES), by = "pathway") %>%
+  dplyr::group_by(cenario) %>%
+  dplyr::summarise(conjuntos_fig2 = dplyr::n(), mesma_direcao = sum(sign(NES) == sign(NES_full)),
+                   padj_05_mesma_direcao = sum(padj < par$fdr & sign(NES) == sign(NES_full)), .groups = "drop")
+retidos_sets
+write.csv(nes_loo, file.path(outdir, "cronica_LOO_GSEA.csv"), row.names = FALSE)
+
+# Genes de consenso destacados (top 1% do ESM 3c): mesma direção e p < 0,05 em cada cenário
+top_cr <- mr_cr %>% dplyr::arrange(randomP) %>% head(ceiling(nrow(mr_cr) * par$metathr))
+retidos_genes <- dplyr::bind_rows(lapply(names(loo), function(n) {
+  x <- dplyr::left_join(top_cr %>% dplyr::select(Symbol, est_full = randomSummary, k_full = k),
+                        loo[[n]]$rem %>% dplyr::select(Symbol, est = randomSummary, p = randomP), by = "Symbol")
+  data.frame(cenario = n, genes_top = nrow(x), estimados = sum(!is.na(x$est)),
+             mesma_direcao = sum(sign(x$est) == sign(x$est_full), na.rm = TRUE),
+             p05_mesma_direcao = sum(x$p < 0.05 & sign(x$est) == sign(x$est_full), na.rm = TRUE))
+}))
+retidos_genes
+table(k_dos_genes_destacados = top_cr$k)
+write.csv(retidos_genes, file.path(outdir, "cronica_LOO_genes.csv"), row.names = FALSE)
+write.csv(retidos_sets,  file.path(outdir, "cronica_LOO_conjuntos.csv"), row.names = FALSE)
+```
+
+## Tipos celulares (C8) e alvos de fatores de transcrição (GTRD) na meta crônica (Fig. 3C-D)
+
+Consenso crônico = os genes destacados no ESM 3c (1% de menor p); universo = todos os genes da meta crônica.
+
+```{r c8-gtrd}
+consenso_cr <- top_cr$Symbol
+c8 <- fora(msig("C8"), genes = consenso_cr, universe = mr_cr$Symbol,
+           minSize = par$fgsea_minSize, maxSize = par$fgsea_maxSize) %>% as.data.frame() %>%
+  dplyr::mutate(gene_ratio = overlap / length(consenso_cr)) %>% dplyr::arrange(pval)
+write.csv(dplyr::select(c8, -overlapGenes), file.path(outdir, "C8_ORA_cronica.csv"), row.names = FALSE)
+# Alternativa: GSEA do C8 sobre o ranking completo da meta crônica (mesma abordagem do GTRD).
+# O consenso top 1% é dominado por genes com k = 1 (só Réunion), o que limita o ORA.
+c8_gsea <- run_gsea(msig("C8"), with(mr_cr, rank_stat(randomSummary, randomP, Symbol))) %>% dplyr::arrange(padj)
+write.csv(dplyr::select(c8_gsea, -leadingEdge), file.path(outdir, "C8_GSEA_cronica.csv"), row.names = FALSE)
+c(C8_ORA_padj05 = sum(c8$padj < par$fdr), C8_GSEA_padj05 = sum(c8_gsea$padj < par$fdr))
+head(dplyr::select(c8_gsea, pathway, NES, padj), par$n_top_c8)
+tf <- run_gsea(msig("C3", "TFT:GTRD"), with(mr_cr, rank_stat(randomSummary, randomP, Symbol))) %>% dplyr::arrange(padj)
+write.csv(dplyr::select(tf, -leadingEdge), file.path(outdir, "GTRD_GSEA_cronica.csv"), row.names = FALSE)
+head(dplyr::select(c8, pathway, overlap, gene_ratio, padj), par$n_top_c8)
+head(dplyr::select(tf, pathway, NES, padj), par$n_top_tf)
+```
+
+## QC técnico de todos os estudos
+
+```{r qc}
+filtradas <- c("C_Feira", "A_Reuniao", "C_Rio_D0")
+todos <- c(setNames(cr, paste0("cronica_", names(cr))), setNames(deg_ag, paste0("aguda_", names(deg_ag))),
+           setNames(deg_mac, paste0("macrofago_", names(deg_mac))))
+qc_all <- do.call(rbind, lapply(names(todos), function(n) {
+  d <- todos[[n]]; filt <- any(sapply(filtradas, function(f) grepl(f, n)))
+  data.frame(estudo = n, tabela = ifelse(filt, "lista filtrada (só DEGs)", "completa"), genes = nrow(d),
+             prop_FDR05 = if (filt || all(is.na(d$padj))) NA else round(mean(d$padj < par$fdr, na.rm = TRUE), 3),
+             prop_lfc_gt8 = round(mean(abs(d$Log2FC) > 8, na.rm = TRUE), 3),
+             SE_mediano = round(median(d$SE, na.rm = TRUE), 2))
+}))
+qc_all$falha_QC <- with(qc_all, !is.na(prop_FDR05) & prop_FDR05 > par$qc_prop_fdr & prop_lfc_gt8 > par$qc_prop_lfc8)
+qc_all
+write.csv(qc_all, file.path(outdir, "QC_todos_estudos.csv"), row.names = FALSE)
+```
+
+## Hartung-Knapp na fase aguda (genes com k = 3)
+
+```{r hksj-aguda}
+g3 <- mr_ag$Symbol[mr_ag$k == 3]
+long_ag <- dplyr::bind_rows(lapply(names(deg_ag), function(s)
+  deg_ag[[s]] %>% dplyr::filter(Symbol %in% g3) %>% dplyr::transmute(Symbol, yi = Log2FC, sei = SE)))
+hk_ag <- do.call(rbind, lapply(split(long_ag, long_ag$Symbol), function(g) {
+  f <- tryCatch(suppressWarnings(rma(yi = g$yi, sei = g$sei, method = "REML", test = "knha")), error = function(e) NULL)
+  data.frame(Symbol = g$Symbol[1], hk_p = if (is.null(f)) NA else f$pval)
+}))
+hk_ag$hk_padj <- p.adjust(hk_ag$hk_p, "BH")
+hk_ag <- dplyr::left_join(mr_ag %>% dplyr::filter(k == 3) %>% dplyr::select(Symbol, randomSummary, randomP.adjust, het_QEp),
+                          hk_ag, by = "Symbol")
+c(genes_k3 = nrow(hk_ag), REM_z_FDR05 = sum(hk_ag$randomP.adjust < par$fdr, na.rm = TRUE),
+  REM_HKSJ_FDR05 = sum(hk_ag$hk_padj < par$fdr, na.rm = TRUE))
+write.csv(hk_ag, file.path(outdir, "aguda_k3_REM_vs_HKSJ.csv"), row.names = FALSE)
+```
+
+## Macrófagos: forests de CXCL10 e RSAD2 e Hallmark com e sem GSE182287 (para o ESM 5)
+
+`metafor::rma` com REML e teste z, o mesmo modelo do `rem_mv`.
+
+```{r macrofagos-sensibilidade}
+forest_gene <- function(gene, estudos) {
+  d <- do.call(rbind, lapply(estudos, function(s) {
+    x <- deg_mac[[s]][deg_mac[[s]]$Symbol == gene, ]
+    if (nrow(x)) data.frame(estudo = s, yi = x$Log2FC, sei = x$SE) }))
+  f <- rma(yi = d$yi, sei = d$sei, method = "REML")
+  list(tab = data.frame(gene = gene, estudos = paste(estudos, collapse = "+"), estudo = d$estudo, yi = d$yi, sei = d$sei,
+                        peso = round(weights(f) / 100, 3), resumo = as.numeric(f$b), ci.lb = f$ci.lb, ci.ub = f$ci.ub,
+                        tau2 = f$tau2, QEp = f$QEp), fit = f, d = d)
+}
+sem <- c("A_MDM", "C_THP1"); com <- c("A_MDM", "B_U937", "C_THP1")
+fgs <- list(CXCL10_sem = forest_gene("CXCL10", sem), CXCL10_com = forest_gene("CXCL10", com),
+            RSAD2_sem = forest_gene("RSAD2", sem), RSAD2_com = forest_gene("RSAD2", com))
+pesos <- do.call(rbind, lapply(fgs, `[[`, "tab")); pesos
+write.csv(pesos, file.path(outdir, "macrofagos_forest_pesos.csv"), row.names = FALSE)
+
+nes_mac <- dplyr::inner_join(
+  readr::read_csv(file.path(dir_macro, "GSEA_comparacao.csv"), show_col_types = FALSE) %>%
+    dplyr::select(pathway, NES_sem = NES_meta, padj_sem = padj_meta),
+  readr::read_csv(arq_gsea_mac_com, show_col_types = FALSE) %>% dplyr::select(pathway, NES_com = NES_meta, padj_com = padj_meta),
+  by = "pathway") %>%
+  dplyr::mutate(set = limpa_hallmark(pathway),
+                status = dplyr::case_when(padj_sem < par$fdr & padj_com < par$fdr ~ "FDR < 0.05 in both",
+                                          padj_sem < par$fdr ~ "FDR < 0.05 without only",
+                                          padj_com < par$fdr ~ "FDR < 0.05 with only", TRUE ~ "not significant"))
+table(nes_mac$status)
+write.csv(nes_mac, file.path(outdir, "macrofagos_GSEA_sem_vs_com.csv"), row.names = FALSE)
+```
+
+# Figura 2. Meta aguda (mesmos painéis da figura antiga)
+
+```{r fig2, fig.width = 6.85, fig.height = 6.1}
+# Vulcões com eixos próprios (Nicarágua chega a -log10 p de 150; Feira de Santana, a 22) e meta-volcano dos
+# genes medidos em pelo menos duas coortes, como no texto (k >= 2).
+f2 <- painel_overview(deg_ag, lab_ag, lab_ag_curto, dplyr::filter(mr_ag, k >= 2), gs_ag, filtradas = "C_Feira",
+                      escalas = "free")
+f2$fig
+salva(f2$fig, "Fig2", h_mm = 155)   # 174 x 155 mm: largura máxima da revista
+```
+
+# Figura 3. Meta crônica × meta aguda (mesmos painéis; eixo agudo = meta de 3 coortes)
+
+```{r fig3, fig.width = 6.85, fig.height = 7.1}
+isg_set <- hm_list[["HALLMARK_INTERFERON_ALPHA_RESPONSE"]]
+isg_rotulo <- c("IFI27", "IFI44L", "RSAD2", "CXCL10", "USP18", "MX1")
+
+## A. log2FC por gene: meta aguda (x, genes com k >= 2) × meta crônica (y)
+ab <- dplyr::inner_join(mr_ag %>% dplyr::filter(k >= 2) %>% dplyr::select(Symbol, x = randomSummary),
+                        mr_cr %>% dplyr::select(Symbol, y = randomSummary, k_cr = k), by = "Symbol") %>%
+  dplyr::mutate(grupo = dplyr::case_when(
+    Symbol %in% isg_set ~ "ISG",
+    abs(x) > par$lfc_discord & abs(y) > par$lfc_discord & sign(x) != sign(y) ~ "Discordante",
+    TRUE ~ "Outro"))
+table(ab$grupo); table(k_cronica_fig3A = ab$k_cr)
+# Número de coortes crônicas que medem cada gene (k): k = 1 vem de uma só coorte, k >= 2 é consenso
+ab$k_lab <- factor(ifelse(ab$k_cr >= 2, "k \u2265 2", "k = 1"), levels = c("k = 1", "k \u2265 2"))
+c(spearman_todos = cor(ab$x, ab$y, method = "spearman"),
+  spearman_k1 = with(subset(ab, k_cr == 1), cor(x, y, method = "spearman")),
+  spearman_k2mais = with(subset(ab, k_cr >= 2), cor(x, y, method = "spearman")))
+table(grupo = ab$grupo, k = ab$k_lab)
+rot_a <- dplyr::bind_rows(ab %>% dplyr::filter(grupo == "ISG", Symbol %in% isg_rotulo),
+                          ab %>% dplyr::filter(grupo == "Discordante") %>% dplyr::arrange(dplyr::desc(k_cr >= 2), dplyr::desc(abs(x) + abs(y))) %>% head(8))
+write.csv(ab, file.path(outdir, "Fig3A_aguda_vs_cronica_genes.csv"), row.names = FALSE)
+p3A <- ggplot(ab, aes(x, y)) +
+  geom_hline(yintercept = 0, colour = "grey80") + geom_vline(xintercept = 0, colour = "grey80") +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey60") +
+  # transparência pelo número de coortes crônicas: genes de uma só coorte (k = 1) ficam claros
+  geom_point(data = dplyr::filter(ab, grupo == "Outro"), aes(alpha = k_lab), colour = "grey60", size = 0.8) +
+  geom_point(data = dplyr::filter(ab, grupo == "Discordante"), aes(alpha = k_lab), colour = cor_disc, shape = 17, size = 1.3) +   # triângulo
+  geom_point(data = dplyr::filter(ab, grupo == "ISG"), aes(alpha = k_lab), colour = cor_isg, shape = 15, size = 1.3) +            # quadrado
+  scale_alpha_manual(values = c("k = 1" = 0.25, "k \u2265 2" = 1), name = "Chronic cohorts") +
+  geom_text_repel(data = rot_a, aes(label = Symbol), fontface = "italic", max.overlaps = Inf, min.segment.length = 0,
+                  segment.size = 0.4) +
+  labs(x = expression("Acute CHIKV, summary " * log[2] * FC), y = expression("Chronic CHIKV, summary " * log[2] * FC)) + tema +
+  guides(alpha = guide_legend(override.aes = list(size = 2, colour = "grey40", shape = 16))) +
+  theme(legend.position = c(0.02, 0.02), legend.justification = c(0, 0),
+        legend.background = element_rect(fill = "white", colour = "grey80"))
+
+## B. NES aguda (x) × NES crônica (y)
+nb <- dplyr::inner_join(gs_ag %>% dplyr::select(pathway, NES_aguda = NES, padj_aguda = padj),
+                        gs_cr %>% dplyr::select(pathway, NES_cronica = NES, padj_cronica = padj), by = "pathway") %>%
+  dplyr::mutate(set = nome_hm(pathway, 18), sig = (padj_aguda < par$padj_fig3b) | (padj_cronica < par$padj_fig3b))
+write.csv(nb, file.path(outdir, "Fig3B_NES_aguda_vs_cronica.csv"), row.names = FALSE)
+nb %>% dplyr::filter(sig) %>% dplyr::mutate(quadrante = paste0(ifelse(NES_aguda > 0, "aguda+", "aguda-"),
+                                                               ifelse(NES_cronica > 0, "/crônica+", "/crônica-"))) %>%
+  dplyr::count(quadrante)
+p3B <- ggplot(nb, aes(NES_aguda, NES_cronica)) +
+  geom_hline(yintercept = 0, colour = "grey80") + geom_vline(xintercept = 0, colour = "grey80") +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey60") +
+  geom_point(aes(colour = sig, shape = sig), size = 1.8) +
+  scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), guide = "none") +
+  # rótulos só para os conjuntos significativos na fase crônica (os demais pontos vermelhos ficam sem nome)
+  geom_text_repel(data = dplyr::filter(nb, padj_cronica < par$padj_fig3b), aes(label = set), max.overlaps = Inf,
+                  min.segment.length = 0, segment.size = 0.4) +
+  scale_colour_manual(values = c(`TRUE` = cor_disc, `FALSE` = "grey70"), guide = "none") +
+  labs(x = "NES, acute meta-analysis", y = "NES, chronic meta-analysis") + tema
+
+## C. C8 no consenso crônico (12 primeiros por p, como na figura antiga)
+nome_c8 <- function(x) stringr::str_wrap(stringr::str_to_title(gsub("_", " ", x)), 38)
+if (par$fig3c_metodo == "ora") {
+  c8p <- head(c8, par$n_top_c8) %>% dplyr::mutate(nome = nome_c8(pathway), nome = factor(nome, levels = rev(nome)))
+  p3C <- ggplot(c8p, aes(gene_ratio, nome)) + geom_point(aes(size = overlap, colour = -log10(padj))) +
+    scale_size_continuous(name = "overlap") + labs(x = "gene ratio", y = NULL)
+} else {
+  c8p <- head(c8_gsea, par$n_top_c8) %>% dplyr::mutate(nome = nome_c8(pathway), nome = factor(nome, levels = nome[order(NES)]))
+  p3C <- ggplot(c8p, aes(NES, nome)) + geom_vline(xintercept = 0, colour = "grey70") +
+    geom_point(aes(size = size, colour = -log10(padj))) +
+    scale_size_continuous(name = "set size") + labs(x = "NES", y = NULL)
+}
+p3C <- p3C + scale_colour_gradient(low = "grey75", high = "#C0392B", name = expression(-log[10]~p[adj]), n.breaks = 3) + tema +
+  theme(axis.text.y = element_text(size = pt_rotulo, lineheight = 0.85), legend.position = "right", plot.margin = margin(20, 4, 4, 4)) +
+  guides(colour = guide_colourbar(barwidth = unit(2.5, "mm"), barheight = unit(15, "mm")))
+
+## D. GTRD no ranking crônico (7 primeiros por padj, como na figura antiga)
+tfp <- head(tf, par$n_top_tf) %>% dplyr::mutate(tf = sub("_TARGET_GENES$", "", pathway), tf = factor(tf, levels = tf[order(NES)]))
+p3D <- ggplot(tfp, aes(NES, tf)) + geom_segment(aes(x = 0, xend = NES, yend = tf), colour = "grey70", linewidth = 0.8) +
+  geom_point(aes(size = -log10(padj)), colour = cor_tf) +
+  scale_size_continuous(name = expression(-log[10]~p[adj])) +
+  scale_x_continuous(n.breaks = 3, expand = expansion(mult = 0.15)) + labs(x = "NES", y = NULL) + tema +
+  # legenda em duas linhas: numa linha só, o quarto círculo ficava cortado na borda direita
+  guides(size = guide_legend(nrow = 2, byrow = TRUE)) +
+  theme(legend.position = "bottom", plot.margin = margin(20, 4, 4, 4))
+
+# wrap_elements(): os nomes longos de c e d não comprimem a e b
+fig3 <- ((p3A | p3B) / ((wrap_elements(full = p3C) | wrap_elements(full = p3D)) + plot_layout(widths = c(1.75, 1)))) +
+  plot_layout(heights = c(1, 1.2)) + tags & letras
+fig3
+salva(fig3, "Fig3", h_mm = 175)
+```
+
+# Material suplementar (ESM)
+
+Numeração final (ordem de citação no manuscrito): ESM 1 validação, ESM 2 aguda, ESM 3 crônica (antiga Fig. 2),
+ESM 4 sobreposição e sensibilidade da crônica, ESM 5 macrófagos. Os chunks abaixo estão na ordem antiga, mas
+cada um já salva com o nome final.
+
+Cada ESM tem a sua própria visualização, escolhida para o que ela precisa mostrar, e usa página A4
+deitada (260 mm de largura). Os rótulos de genes estão em itálico. Cores: vermelho/roxo = genes up/down;
+azul/vinho = NES negativo/positivo; no ESM 5, vermelho fica reservado ao GSE182287 e ao que o inclui.
+
+## ESM 2. Meta-análise da fase aguda: detalhes que não estão na Fig. 2
+
+```{r esm2-aguda, fig.width = 10.2, fig.height = 6.5}
+stopifnot(file.exists(file.path(dir_aguda, "robustez_retirar_estudo.csv")))
+## ESM 2. Meta-análise da fase aguda (três coortes de sangue)
+## Afirmação: o consenso de interferon aparece em cada coorte, mantém os conjuntos comuns às duas coortes completas
+## e não depende de nenhuma coorte isolada. Vulcões e meta-volcano estão na Fig. 2 e não se repetem aqui.
+lab_ag2 <- c(A_Nordeste = "Northeast Brazil", B_Nicaragua = "Nicaragua", C_Feira = "Feira de Santana")
+contr_ag <- c(A_Nordeste = "acute vs healthy", B_Nicaragua = "acute vs convalescent", C_Feira = "acute vs control")
+
+## b. Hallmark em cada coorte e na meta (Feira de Santana não entra: lista filtrada não forma ranking)
+g1 <- gsea_ag %>% dplyr::filter(padj_meta < par$fdr | (padj_Nordeste < par$fdr & padj_Nicaragua < par$fdr))
+g1l <- dplyr::bind_rows(
+  g1 %>% dplyr::transmute(pathway, col = "Northeast Brazil", NES = NES_Nordeste, padj = padj_Nordeste),
+  g1 %>% dplyr::transmute(pathway, col = "Nicaragua", NES = NES_Nicaragua, padj = padj_Nicaragua),
+  g1 %>% dplyr::transmute(pathway, col = "Meta (REM)", NES = NES_meta, padj = padj_meta)) %>%
+  dplyr::mutate(col = factor(col, levels = c("Northeast Brazil", "Nicaragua", "Meta (REM)"),
+                             labels = c("Northeast\nBrazil", "Nicaragua", "Meta\n(REM)")),
+                set = factor(nome_hm(pathway, 30), levels = nome_hm(g1$pathway[order(g1$NES_meta)], 30)),
+                lp = pmin(-log10(padj), 20), sig = padj < par$fdr)
+p1c <- ggplot(g1l, aes(col, set)) +
+  geom_point(aes(size = lp, fill = NES, colour = sig), shape = 21, stroke = 0.6) +
+  scale_fill_gradient2(low = cor_neg, mid = "white", high = cor_pos, midpoint = 0, limits = c(-2.5, 2.5), breaks = c(-2, 0, 2),
+                       name = "NES") +
+  scale_colour_manual(values = c(`TRUE` = "black", `FALSE` = "grey70"), guide = "none") +   # contorno preto = padj < 0,05 (legenda)
+  scale_size_area(max_size = 5, breaks = c(2, 5, 10, 20), labels = c("2", "5", "10", "\u2265 20"),
+                  name = expression(-log[10] * " padj")) +
+  scale_x_discrete(position = "top") +
+  labs(x = NULL, y = NULL) + tema +
+  guides(fill = guide_colourbar(order = 1, barwidth = unit(2.5, "mm"), barheight = unit(20, "mm")),
+         size = guide_legend(order = 2, ncol = 1)) +
+  theme(panel.grid.major = element_line(colour = "grey92"), legend.box = "horizontal", legend.position = "right",
+        legend.box.just = "top", legend.margin = margin(0, 0, 0, 0), legend.spacing.x = unit(2, "mm"),
+        axis.text.x.top = element_text(lineheight = 0.9))
+
+## a. Forest de três genes estimulados por interferon medidos nas três coortes
+genes1d <- c("IFI27", "USP18", "OASL")
+f1 <- dplyr::bind_rows(lapply(names(deg_ag), function(s) deg_ag[[s]] %>% dplyr::filter(Symbol %in% genes1d) %>%
+  dplyr::transmute(Symbol, linha = lab_ag2[s], est = Log2FC, lo = Log2FC - 1.96 * SE, hi = Log2FC + 1.96 * SE, tipo = "study"))) %>%
+  dplyr::bind_rows(mr_ag %>% dplyr::filter(Symbol %in% genes1d) %>%
+                     dplyr::transmute(Symbol, linha = "REM summary", est = randomSummary, lo = randomCi.lb, hi = randomCi.ub,
+                                      tipo = "summary")) %>%
+  dplyr::mutate(linha = factor(linha, levels = rev(c(lab_ag2, "REM summary"))), Symbol = factor(Symbol, levels = genes1d))
+stopifnot(nrow(f1) == 4 * length(genes1d))
+p1d <- ggplot(f1, aes(est, linha)) +
+  geom_blank() +   # define o eixo y como discreto antes da faixa cinza (necessário no ggplot2 < 3.5)
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 0.5, ymax = 1.5, fill = "grey95") +
+  geom_vline(xintercept = 0, colour = "grey60", linewidth = 0.4) +
+  geom_errorbar(aes(xmin = lo, xmax = hi, colour = tipo), width = 0.25, linewidth = 0.5, orientation = "y") +
+  geom_point(aes(colour = tipo, shape = tipo, size = tipo)) +
+  scale_colour_manual(values = c(study = "grey35", summary = cor_pos), guide = "none") +
+  scale_shape_manual(values = c(study = 16, summary = 18), guide = "none") +
+  scale_size_manual(values = c(study = 1.8, summary = 3.2), guide = "none") +
+  facet_wrap(~ Symbol, nrow = 1) +
+  labs(x = expression(log[2] * "FC (95% CI)"), y = NULL) + tema +
+  theme(strip.background = element_rect(fill = "grey95"), strip.text = element_text(face = "italic", size = pt_titulo),
+        panel.grid.major.y = element_blank())
+
+## c. Retirar cada coorte: fração dos genes FDR < 0,05 da meta completa que se mantém
+rb1 <- rd(file.path(dir_aguda, "robustez_retirar_estudo.csv"))
+names(rb1)[1] <- "cenario"
+rb1 <- rb1 %>% dplyr::mutate(rot = paste0("Without ", lab_ag2[sub("^sem_", "", cenario)])) %>%
+  tidyr::pivot_longer(c(mesma_direcao, FDR_05), names_to = "medida", values_to = "prop") %>%
+  dplyr::mutate(medida = factor(c(mesma_direcao = "Same sign", FDR_05 = "Still FDR < 0.05")[medida],
+                                levels = c("Same sign", "Still FDR < 0.05")),
+                rot = factor(rot, levels = rev(paste0("Without ", lab_ag2))))
+stopifnot(!anyNA(rb1$rot))
+p1e <- ggplot(rb1, aes(prop, rot)) +
+  geom_line(aes(group = rot), colour = "grey70", linewidth = 0.8) +
+  geom_point(aes(shape = medida, fill = medida), size = 2.4, colour = "grey15", stroke = 0.6) +
+  geom_text(data = dplyr::filter(rb1, medida == "Still FDR < 0.05"), aes(label = scales::percent(prop, accuracy = 1)),
+            vjust = -1.1, colour = "grey15") +
+  scale_shape_manual(values = c("Same sign" = 21, "Still FDR < 0.05" = 21), name = NULL) +
+  scale_fill_manual(values = c("Same sign" = "white", "Still FDR < 0.05" = "grey15"), name = NULL) +
+  scale_x_continuous(paste0("Genes kept (of ", format(rb1$genes_avaliados[1], big.mark = ","), ")"),
+                     labels = scales::percent, limits = c(0.7, 1.02), breaks = seq(0.7, 1, 0.1)) +
+  scale_y_discrete(expand = expansion(add = c(0.6, 0.9))) +
+  labs(y = NULL) + tema + theme(legend.position = "bottom", legend.margin = margin(0, 0, 0, 0))
+
+# a (forest) em cima, ocupando a largura; b (Hallmark) e c (retirada de coortes) embaixo
+esm2_ag <- wrap_elements(full = p1d) /
+  ((wrap_elements(full = p1c) | wrap_elements(full = p1e)) + plot_layout(widths = c(1.15, 1))) +
+  plot_layout(heights = c(0.8, 1.25)) + tags & letras
+esm2_ag
+salva(esm2_ag, "ESM_2", h_mm = 165, esm = TRUE)
+```
+
+## ESM 3. Meta-análise crônica (os quatro painéis da antiga Fig. 2)
+
+```{r esm3-cronica, fig.width = 6.85, fig.height = 6.1}
+## Mesmo construtor e mesmos parâmetros da antiga Fig. 2 (eixo x dos vulcões fixo em ±4; todos os genes no
+## meta-volcano, porque 91% deles vêm de uma coorte só). Largura de figura de página (174 mm).
+f2c <- painel_overview(cr, lab_cr, lab_cr_curto, mr_cr, gs_cr, filtradas = c("A_Reuniao", "C_Rio_D0"),
+                       xlim = par$xlim_volcano_cronica)
+f2c$fig
+salva(f2c$fig, "ESM_3", h_mm = 155, w_mm = larg_mm, esm = TRUE)
+```
+
+## ESM 4. Meta crônica: sobreposição entre coortes e sensibilidade (M1)
+
+```{r esm4-cronica-sensibilidade, fig.width = 10.2, fig.height = 6.1}
+stopifnot(file.exists(file.path(dir_aguda, "cronica_concordancia.csv")))
+## ESM 4. Meta-análise crônica: sobreposição entre coortes e sensibilidade à retirada de cada coorte (M1)
+## Afirmação: poucas variáveis são medidas em mais de uma coorte crônica, então o consenso por gene
+## depende sobretudo de Réunion; dois sinais de vias (protein secretion e adipogenesis) persistem
+## após retirar qualquer coorte.
+cen_lab <- c("All three cohorts" = "All three cohorts",
+             "Without R\u00e9union\n(Itabuna + Rio)" = "Without R\u00e9union (Itabuna + Rio)",
+             "Without Itabuna\n(R\u00e9union + Rio)" = "Without Itabuna (R\u00e9union + Rio)",
+             "Without Rio\n(R\u00e9union + Itabuna)" = "Without Rio (R\u00e9union + Itabuna)")
+cor_k <- c("1" = "#C6DBEF", "2" = "#4292C6", "3" = "#08306B")   # rampa de um só tom para k (ordinal)
+
+## a. Composição por número de coortes que medem cada gene (k), meta aguda × meta crônica
+kd <- dplyr::bind_rows(data.frame(meta = "Acute\n(3 cohorts)", k = mr_ag$k), data.frame(meta = "Chronic\n(3 cohorts)", k = mr_cr$k)) %>%
+  dplyr::count(meta, k) %>% dplyr::group_by(meta) %>%
+  dplyr::mutate(prop = n / sum(n), total = sum(n), k = factor(k, levels = c("3", "2", "1"))) %>% dplyr::ungroup() %>%
+  dplyr::mutate(meta = factor(meta, levels = c("Chronic\n(3 cohorts)", "Acute\n(3 cohorts)")),
+                rot = ifelse(prop >= 0.12, paste0(round(100 * prop), "%"), ""))
+tot_a <- kd %>% dplyr::distinct(meta, total)
+p2a <- ggplot(kd, aes(prop, meta, fill = k)) +
+  geom_col(width = 0.65, colour = "white", linewidth = 0.3) +
+  geom_text(aes(label = rot, colour = k == "1"), position = position_stack(vjust = 0.5), show.legend = FALSE) +
+  geom_text(data = tot_a, aes(x = 1.02, y = meta, label = paste0(format(total, big.mark = ","), "\ngenes")),
+            inherit.aes = FALSE, hjust = 0, lineheight = 0.9) +
+  scale_fill_manual(values = cor_k, breaks = c("1", "2", "3"), name = "Cohorts per gene (k)") +
+  scale_colour_manual(values = c(`TRUE` = "grey15", `FALSE` = "white")) +
+  scale_x_continuous("Genes in the meta-analysis", labels = scales::percent, breaks = c(0, 0.5, 1),
+                     expand = expansion(mult = c(0, 0.3))) +
+  labs(y = NULL) + tema +
+  theme(legend.position = "top", legend.justification = "left", panel.grid = element_blank(),
+        legend.title = element_text(size = pt_txt), legend.margin = margin(0, 0, 0, 0))
+
+## b. Concordância de sinal entre pares de coortes crônicas (genes em comum)
+cc <- rd(file.path(dir_aguda, "cronica_concordancia.csv")) %>%
+  dplyr::mutate(par = c("A_Reuniao x B_Itabuna" = "R\u00e9union \u00d7 Itabuna", "A_Reuniao x C_Rio_D0" = "R\u00e9union \u00d7 Rio",
+                        "B_Itabuna x C_Rio_D0" = "Itabuna \u00d7 Rio")[par],
+                rot = paste0("n = ", formatC(genes_comuns, big.mark = ",", format = "d"), " \u00b7 p = ",
+                             formatC(signif(binom_p, 1), format = "fg")))
+stopifnot(!anyNA(cc$par))
+cc$par <- factor(cc$par, levels = cc$par[order(cc$mesma_direcao)])
+p2b <- ggplot(cc, aes(mesma_direcao, par)) +
+  geom_vline(xintercept = 0.5, linetype = "dashed", colour = "grey55", linewidth = 0.4) +
+  geom_segment(aes(x = 0.5, xend = mesma_direcao, yend = par), colour = "grey60", linewidth = 0.8) +
+  geom_point(aes(size = genes_comuns), colour = "grey15") +
+  geom_label(aes(x = 0.5, label = rot), vjust = -0.55, colour = "grey25", fill = "white", label.size = 0,
+             label.padding = unit(0.6, "mm"), size = tam_txt, family = fonte) +
+  scale_size_area(max_size = 5, breaks = c(10, 100, 1000), name = "Shared genes") +
+  scale_x_continuous("Same sign (shared genes)", labels = scales::percent, limits = c(0, 1),
+                     breaks = seq(0, 1, 0.25), expand = expansion(mult = c(0.03, 0.07))) +
+  scale_y_discrete(expand = expansion(add = c(0.5, 0.9))) +
+  labs(y = NULL) + tema + theme(legend.position = "none", panel.grid.minor = element_blank())
+
+## c. Os 140 genes de topo (1% da meta crônica) ao retirar cada coorte
+dest_lab <- c(d1 = "Retained (p < 0.05, same sign)", d2 = "Same sign, p \u2265 0.05", d3 = "Opposite sign",
+              d4 = "Only in the removed cohort")
+lg <- rd(file.path(outdir, "cronica_LOO_genes.csv")) %>%
+  dplyr::mutate(d1 = p05_mesma_direcao, d2 = mesma_direcao - p05_mesma_direcao, d3 = estimados - mesma_direcao,
+                d4 = genes_top - estimados) %>%
+  dplyr::select(cenario, genes_top, d1:d4) %>%
+  tidyr::pivot_longer(d1:d4, names_to = "destino", values_to = "n") %>%
+  dplyr::mutate(cen = factor(cen_lab[cenario], levels = rev(cen_lab[-1])),
+                destino = factor(dest_lab[destino], levels = rev(dest_lab)),
+                rot = ifelse(n >= 8, n, ""))
+stopifnot(!anyNA(lg$cen), all(lg$n >= 0))
+cor_dest <- setNames(c("#2166AC", "#92C5DE", "#B2182B", "grey80"), dest_lab)
+p2c <- ggplot(lg, aes(n, cen, fill = destino)) +
+  geom_col(width = 0.65, colour = "white", linewidth = 0.3) +
+  geom_text(aes(label = rot, colour = destino == dest_lab[["d1"]]), position = position_stack(vjust = 0.5),
+            show.legend = FALSE) +
+  scale_fill_manual(values = cor_dest, breaks = names(cor_dest), name = NULL) +
+  scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey15")) +
+  scale_x_continuous(paste0("Top 1% chronic genes (n = ", lg$genes_top[1], ")"), expand = expansion(mult = c(0, 0.02))) +
+  scale_y_discrete(labels = function(x) stringr::str_wrap(x, 18)) +
+  labs(y = NULL) + guides(fill = guide_legend(ncol = 1, reverse = FALSE)) + tema +
+  theme(legend.position = "bottom", legend.justification = "left", panel.grid = element_blank(),
+        legend.margin = margin(0, 0, 0, 0), legend.key.size = unit(3, "mm"))
+
+## d. Conjuntos Hallmark em cada análise (NES; contorno preto = padj < 0,05)
+loo <- rd(file.path(outdir, "cronica_LOO_GSEA.csv")) %>% dplyr::mutate(cen = factor(cen_lab[cenario], levels = rev(cen_lab)))
+stopifnot(!anyNA(loo$cen))
+sig_sets <- loo %>% dplyr::filter(padj < par$fdr) %>% dplyr::count(pathway, name = "n_sig")
+ordem_sets <- sig_sets %>% dplyr::left_join(loo %>% dplyr::filter(cenario == "All three cohorts") %>% dplyr::select(pathway, NES),
+                                            by = "pathway") %>%
+  dplyr::arrange(dplyr::desc(n_sig), NES) %>% dplyr::pull(pathway)
+hm2 <- tidyr::expand_grid(pathway = ordem_sets, cen = levels(loo$cen)) %>%
+  dplyr::left_join(loo %>% dplyr::mutate(cen = as.character(cen)) %>% dplyr::select(pathway, cen, NES, padj), by = c("pathway", "cen")) %>%
+  dplyr::mutate(cen = factor(cen, levels = levels(loo$cen)),
+                set = factor(nome_hm(pathway, 100), levels = nome_hm(ordem_sets, 100)),
+                sig = !is.na(padj) & padj < par$fdr,
+                rot = ifelse(is.na(NES), "n.t.", formatC(NES, format = "f", digits = 1)))
+lim_nes <- max(abs(hm2$NES), na.rm = TRUE)
+p2d <- ggplot(hm2, aes(set, cen)) +
+  geom_tile(aes(fill = NES), colour = "white", linewidth = 0.6) +
+  geom_tile(data = dplyr::filter(hm2, sig), fill = NA, colour = "black", linewidth = 0.7, width = 0.94, height = 0.9) +
+  geom_text(aes(label = rot, fontface = ifelse(sig, "bold", "plain"),
+                colour = !is.na(NES) & abs(NES) > 0.6 * lim_nes), show.legend = FALSE) +
+  scale_fill_gradient2(low = cor_neg, mid = "white", high = cor_pos, midpoint = 0, limits = c(-lim_nes, lim_nes),
+                       na.value = "grey92", breaks = c(-2, -1, 0, 1, 2), name = "NES") +
+  scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey10")) +
+  labs(x = NULL, y = NULL) + tema +
+  theme(panel.grid = element_blank(), panel.border = element_blank(), axis.ticks = element_blank(),
+        axis.text.x = element_text(angle = 35, hjust = 1, vjust = 1), legend.key.height = unit(7, "mm"),
+        legend.key.width = unit(3, "mm"))
+
+esm2 <- ((wrap_elements(full = p2a) | wrap_elements(full = p2b) | wrap_elements(full = p2c)) +
+           plot_layout(widths = c(0.95, 0.9, 1.15))) / wrap_elements(full = p2d) +
+  plot_layout(heights = c(1.05, 1)) + tags & letras
+esm2
+salva(esm2, "ESM_4", h_mm = 155, esm = TRUE)
+```
+
+## ESM 1. Validação por subamostragem, calibração nula e teste do REM
+
+```{r esm1-validacao, fig.width = 10.2, fig.height = 6.5}
+## ESM 1. Validação por subamostragem, calibração nula e escolha do teste do REM
+## Afirmação: em subconjuntos da coorte da Nicarágua, o REM recupera mais do sinal da coorte completa que
+## qualquer subconjunto isolado, a contagem de votos ou o Fisher, não faz chamadas sob rótulos permutados,
+## e a variante Hartung-Knapp é conservadora demais com k = 3.
+met_lab <- c("estudo isolado" = "Single subset", "votos (>= 3/4)" = "Vote counting (\u2265 3 of 4)", "Fisher" = "Fisher",
+             "REM" = "REM")
+cor_met <- c("Single subset" = "grey70", "Vote counting (\u2265 3 of 4)" = "grey45", "Fisher" = "grey20", "REM" = "#2166AC")
+shp_met <- c("Single subset" = 16, "Vote counting (\u2265 3 of 4)" = 15, "Fisher" = 17, "REM" = 18)
+
+## a. Desenho do estudo: esquema feito no Illustrator e encaixado aqui.
+##    Exporte a prancheta como PNG a 600 ppi (fundo branco) com o nome abaixo e rode este chunk de novo;
+##    o esquema mantém a proporção e fica centralizado no espaço.
+##    Sem o arquivo, o painel sai com uma moldura tracejada que marca o espaço exato do esquema
+##    (no Illustrator, selecione a moldura para ler largura e altura). Para tirar a moldura: guia_esquema <- FALSE.
+##    Medida do espaço: 103,8 x 77,0 mm (igual no ggplot2 3.4 e 4.0); textos do esquema em Arial 8,5 pt.
+arq_esquema <- file.path(outdir, "ESM_1a_esquema.png")
+# nome antigo do esquema (antes da renumeração), se for o que existe
+if (!file.exists(arq_esquema) && file.exists(file.path(outdir, "ESM_3a_esquema.png")))
+  arq_esquema <- file.path(outdir, "ESM_3a_esquema.png")
+guia_esquema <- TRUE
+p3a <- ggplot() + coord_cartesian(xlim = c(0, 1), ylim = c(0, 1), expand = FALSE, clip = "off") +
+  theme_void(base_family = fonte) + theme(plot.margin = margin(14, 6, 6, 6))
+if (file.exists(arq_esquema)) {
+  p3a <- p3a + annotation_custom(grid::rasterGrob(png::readPNG(arq_esquema), interpolate = TRUE))
+} else if (guia_esquema) {
+  p3a <- p3a +
+    annotate("rect", xmin = 0, xmax = 1, ymin = 0, ymax = 1, fill = NA, colour = "grey55", linetype = "22", linewidth = 0.3) +
+    annotate("text", x = 0.5, y = 0.5, label = "Study design\n(Illustrator)", colour = "grey45")
+}
+
+val <- rd(file.path(dir_aguda, "validacao_metricas_v2.csv")) %>%
+  dplyr::mutate(metodo = factor(met_lab[metodo], levels = met_lab))
+stopifnot(!anyNA(val$metodo))
+
+## b. Sensibilidade × precisão contra a referência ampla (cada ponto = um subconjunto ou uma repetição)
+amp <- dplyr::filter(val, referencia == "ampla")
+med_amp <- amp %>% dplyr::group_by(metodo) %>% dplyr::summarise(sens = mean(sensibilidade), prec = mean(precisao), .groups = "drop")
+p3b <- ggplot(amp, aes(precisao, sensibilidade, colour = metodo, shape = metodo)) +
+  geom_point(size = 1.1, alpha = 0.45) +
+  geom_point(data = med_amp, aes(prec, sens), size = 3.4, stroke = 0.8) +
+  geom_text_repel(data = med_amp, aes(prec, sens, label = metodo), colour = "grey10", min.segment.length = 0,
+                  segment.size = 0.3, segment.colour = "grey40", box.padding = 0.6, nudge_x = -0.025, seed = 6,
+                  show.legend = FALSE) +
+  scale_colour_manual(values = cor_met, guide = "none") + scale_shape_manual(values = shp_met, guide = "none") +
+  scale_x_continuous("Precision", labels = scales::label_percent(accuracy = 1), expand = expansion(mult = c(0.04, 0.06))) +
+  scale_y_continuous("Sensitivity", labels = scales::percent, limits = c(0.2, 1)) +
+  tema
+
+## c. REM × melhor subconjunto isolado da mesma repetição
+pares <- amp %>% dplyr::group_by(rep) %>%
+  dplyr::summarise(`Best single subset` = max(sensibilidade[metodo == "Single subset"]),
+                   REM = sensibilidade[metodo == "REM"], .groups = "drop")
+ganho <- c(maior = sum(pares$REM > pares$`Best single subset`), n = nrow(pares),
+           razao = mean(pares$REM / pares$`Best single subset`))
+pares_l <- tidyr::pivot_longer(pares, -rep, names_to = "lado", values_to = "sens") %>%
+  dplyr::mutate(lado = factor(lado, levels = c("Best single subset", "REM")))
+p3c <- ggplot(pares_l, aes(lado, sens, group = rep)) +
+  geom_line(colour = "grey70", linewidth = 0.4) +
+  geom_point(aes(colour = lado), size = 1.6) +
+  annotate("text", x = 1.5, y = 1, vjust = 1, colour = "grey20", lineheight = 0.95,
+           label = sprintf("REM higher in %d of %d\nmean ratio %.2f", ganho[["maior"]], ganho[["n"]], ganho[["razao"]])) +
+  scale_colour_manual(values = c("Best single subset" = "grey45", REM = cor_met[["REM"]]), guide = "none") +
+  scale_x_discrete(labels = c("Best single\nsubset", "REM"), expand = expansion(add = 0.35)) +
+  scale_y_continuous("Sensitivity (broad reference)", labels = scales::percent, limits = c(0.4, 1)) +
+  labs(x = NULL) + tema
+
+## d. Sensibilidade contra a referência estrita (efeitos grandes)
+est <- dplyr::filter(val, referencia == "estrita")
+p3d <- ggplot(est, aes(metodo, sensibilidade, colour = metodo)) +
+  geom_boxplot(outlier.shape = NA, width = 0.55, fill = NA, linewidth = 0.4, colour = "grey40") +
+  geom_jitter(aes(shape = metodo), width = 0.12, height = 0, size = 1.1, alpha = 0.6) +
+  scale_colour_manual(values = cor_met, guide = "none") + scale_shape_manual(values = shp_met, guide = "none") +
+  scale_x_discrete(labels = function(x) stringr::str_wrap(x, 10)) +
+  scale_y_continuous("Sensitivity (strict reference)", labels = scales::percent) +
+  labs(x = NULL) + tema
+
+## e. Calibração nula: genes com FDR < 0,05 quando os rótulos são permutados
+nul <- rd(file.path(dir_aguda, "calibracao_nula_v2.csv")) %>%
+  tidyr::pivot_longer(c(isolado_FDR05, Fisher_FDR05, REM_FDR05), names_to = "metodo", values_to = "n") %>%
+  dplyr::mutate(metodo = factor(c(isolado_FDR05 = "Single subset\n(mean of 4)", Fisher_FDR05 = "Fisher", REM_FDR05 = "REM")[metodo],
+                                levels = c("Single subset\n(mean of 4)", "Fisher", "REM")))
+med_nul <- nul %>% dplyr::group_by(metodo) %>% dplyr::summarise(med = median(n), mx = max(n), .groups = "drop")
+p3e <- ggplot(nul, aes(metodo, n)) +
+  geom_jitter(aes(colour = metodo == "REM"), width = 0.12, height = 0, size = 1.5, alpha = 0.8) +
+  geom_crossbar(data = med_nul, aes(x = metodo, y = med, ymin = med, ymax = med), width = 0.45, colour = "grey15",
+                linewidth = 0.35, inherit.aes = FALSE) +
+  geom_text(data = med_nul, aes(x = metodo, y = mx, label = paste0("max ", mx)), vjust = -0.9, colour = "grey25",
+            inherit.aes = FALSE) +
+  scale_colour_manual(values = c(`TRUE` = cor_met[["REM"]], `FALSE` = "grey35"), guide = "none") +
+  scale_y_continuous("Genes at FDR < 0.05 (null)", expand = expansion(mult = c(0.06, 0.18))) +
+  labs(x = NULL) + tema
+
+## f. REM com teste z × Hartung-Knapp (HKSJ), genes da fase aguda medidos nas três coortes
+hk3 <- rd(file.path(outdir, "aguda_k3_REM_vs_HKSJ.csv")) %>%
+  dplyr::mutate(z = -log10(randomP.adjust), hk = -log10(hk_padj), sig_z = randomP.adjust < par$fdr)
+cont3f <- c(z = sum(hk3$randomP.adjust < par$fdr), hk = sum(hk3$hk_padj < par$fdr, na.rm = TRUE), n = nrow(hk3))
+p3f <- ggplot(hk3, aes(z, hk)) +
+  geom_hline(yintercept = -log10(par$fdr), linetype = "dashed", colour = "grey55", linewidth = 0.35) +
+  geom_vline(xintercept = -log10(par$fdr), linetype = "dashed", colour = "grey55", linewidth = 0.35) +
+  geom_point(aes(colour = sig_z), size = 1.1, alpha = 0.8) +
+  annotate("text", x = Inf, y = -log10(par$fdr), hjust = 1.05, vjust = -0.6, label = "FDR = 0.05", colour = "grey35") +
+  annotate("text", x = 2, y = Inf, hjust = 0, vjust = 1.2, lineheight = 0.95, colour = "grey20",
+           label = sprintf("%d genes, k = 3\nz test: %d at FDR < 0.05\nHKSJ: %d", cont3f[["n"]], cont3f[["z"]], cont3f[["hk"]])) +
+  scale_colour_manual(values = c(`TRUE` = cor_met[["REM"]], `FALSE` = "grey60"), guide = "none") +
+  scale_x_continuous(expression(-log[10] * " FDR, REM z test"), trans = "sqrt", breaks = c(0, 1, 5, 20, 50, 90)) +
+  scale_y_continuous(expression(-log[10] * " FDR, REM HKSJ"), limits = c(0, 2), breaks = seq(0, 2, 0.5)) +
+  tema
+
+esm3 <- ((wrap_elements(full = p3a) | wrap_elements(full = p3b) | wrap_elements(full = p3c)) + plot_layout(widths = c(1.35, 1.05, 0.75))) /
+  ((wrap_elements(full = p3d) | wrap_elements(full = p3e) | wrap_elements(full = p3f)) + plot_layout(widths = c(1, 1, 1))) +
+  plot_layout(heights = c(1.1, 1)) + tags & letras
+esm3
+salva(esm3, "ESM_1", h_mm = 165, esm = TRUE)
+```
+
+## ESM 5. Limitação: um estudo tecnicamente aberrante
+
+```{r esm5-macrofagos, fig.width = 10.2, fig.height = 6.9}
+stopifnot(file.exists(file.path(dir_macro, "sensibilidade_com_estudo_excluido.csv")))
+## ESM 5. Um estudo tecnicamente aberrante e o efeito de incluí-lo na meta-análise dos macrófagos
+## Afirmação: duas métricas técnicas isolam o GSE182287; incluí-lo inverte o consenso de interferon,
+## porque o REM iguala os pesos dos estudos quando a heterogeneidade é grande.
+cor_sem <- "#2166AC"      # meta sem GSE182287 (análise principal)
+cor_alarme <- "#C0392B"   # GSE182287 e tudo o que o inclui (cor reservada para o artefato)
+lab_mac_curto <- c(A_MDM = "MDM", B_U937 = "U937", C_THP1 = "THP-1")
+gse_mac <- c(A_MDM = "GSE193977", B_U937 = "GSE182287", C_THP1 = "GSE186564")
+
+## a. QC: fração de genes com FDR < 0,05 × fração com |log2FC| > 8 (estudos com tabela completa)
+qc4 <- rd(file.path(outdir, "QC_todos_estudos.csv")) %>% dplyr::filter(!is.na(prop_FDR05)) %>%
+  dplyr::mutate(grupo = factor(c(aguda = "Acute blood", cronica = "Chronic blood", macrofago = "Macrophages")[sub("_.*", "", estudo)],
+                               levels = c("Acute blood", "Chronic blood", "Macrophages")),
+                rotulo = c(cronica_B_Itabuna = "Itabuna", aguda_A_Nordeste = "Northeast Brazil", aguda_B_Nicaragua = "Nicaragua",
+                           macrofago_A_MDM = "MDM", macrofago_B_U937 = "U937\n(GSE182287)", macrofago_C_THP1 = "THP-1")[estudo])
+stopifnot(!anyNA(qc4$rotulo), sum(qc4$falha_QC) == 1)
+# rótulos em posição fixa, deslocados de cada ponto (dx, dy): nenhum texto cruza as linhas tracejadas
+desl4a <- data.frame(estudo = c("cronica_B_Itabuna", "macrofago_A_MDM", "macrofago_C_THP1", "aguda_A_Nordeste",
+                                "aguda_B_Nicaragua", "macrofago_B_U937"),
+                     dx = c(0.044, 0.035, 0.034, -0.041, 0.032, 0), dy = c(0.135, 0.055, 0, 0.062, 0, 0.024),
+                     hj = c(0, 0, 0, 0, 0, 0.5), vj = c(0.5, 0.5, 0.5, 0.5, 0.5, 0),
+                     linha = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE))
+rot4a <- dplyr::inner_join(qc4, desl4a, by = "estudo") %>%
+  dplyr::mutate(lx = prop_FDR05 + dx, ly = prop_lfc_gt8 + dy)
+stopifnot(nrow(rot4a) == nrow(qc4))
+# traço do ponto até logo abaixo do rótulo
+seg4a <- dplyr::filter(rot4a, linha) %>%
+  dplyr::mutate(x0 = prop_FDR05 + ifelse(dx > 0, 0.006, 0), y0 = prop_lfc_gt8 + 0.012,
+                x1 = ifelse(dx > 0, lx - 0.003, prop_FDR05), y1 = ly - 0.014)
+p4a <- ggplot(qc4, aes(prop_FDR05, prop_lfc_gt8)) +
+  annotate("rect", xmin = par$qc_prop_fdr, xmax = Inf, ymin = par$qc_prop_lfc8, ymax = Inf, fill = cor_alarme, alpha = 0.07) +
+  annotate("text", x = 0.99, y = par$qc_prop_lfc8 + 0.015, label = "fails both criteria", hjust = 1, vjust = 0,
+           colour = cor_alarme) +
+  geom_vline(xintercept = par$qc_prop_fdr, linetype = "dashed", colour = "grey55", linewidth = 0.4) +
+  geom_hline(yintercept = par$qc_prop_lfc8, linetype = "dashed", colour = "grey55", linewidth = 0.4) +
+  geom_point(aes(shape = grupo, colour = falha_QC), size = 2.4, stroke = 0.7) +
+  geom_segment(data = seg4a, aes(x = x0, y = y0, xend = x1, yend = y1), colour = "grey30", linewidth = 0.3) +
+  geom_text(data = rot4a, aes(lx, ly, label = rotulo, hjust = hj, vjust = vj, colour = falha_QC), lineheight = 0.9,
+            show.legend = FALSE) +
+  scale_colour_manual(values = c(`TRUE` = cor_alarme, `FALSE` = "grey20"), guide = "none") +
+  scale_shape_manual(values = c("Acute blood" = 16, "Chronic blood" = 17, "Macrophages" = 15), name = NULL) +
+  scale_x_continuous("Genes at FDR < 0.05", labels = scales::percent, limits = c(0, 1), breaks = seq(0, 1, 0.25),
+                     expand = expansion(mult = c(0.03, 0.06))) +
+  scale_y_continuous(expression("Genes with |" * log[2] * "FC| > 8"), labels = scales::percent, limits = c(0, 0.65),
+                     expand = expansion(mult = 0.03)) +
+  tema + theme(legend.position = c(0.02, 0.98), legend.justification = c(0, 1), legend.background = element_blank())
+
+## b. Distribuição dos log2FC por estudo; traços pretos = 14 genes de referência (housekeeping)
+hk <- c("ACTB", "GAPDH", "B2M", "RPLP0", "TBP", "HPRT1", "PPIA", "GUSB", "PGK1", "YWHAZ", "UBC", "TFRC", "HMBS", "SDHA")
+dist4 <- dplyr::bind_rows(lapply(names(deg_mac), function(s) data.frame(estudo = s, Log2FC = deg_mac[[s]]$Log2FC))) %>%
+  dplyr::mutate(rot = factor(paste0(lab_mac_curto[estudo], " (", gse_mac[estudo], ")"),
+                             levels = paste0(lab_mac_curto, " (", gse_mac, ")")))
+hk4 <- dplyr::bind_rows(lapply(names(deg_mac), function(s) deg_mac[[s]] %>% dplyr::filter(Symbol %in% hk) %>%
+                                 dplyr::transmute(estudo = s, Symbol, Log2FC))) %>%
+  dplyr::mutate(rot = factor(paste0(lab_mac_curto[estudo], " (", gse_mac[estudo], ")"), levels = levels(dist4$rot)))
+fora8 <- dist4 %>% dplyr::group_by(rot, estudo) %>%
+  dplyr::summarise(txt = paste0(round(100 * mean(abs(Log2FC) > 8)), "% beyond \u00b18"), .groups = "drop")
+nota_hk <- data.frame(rot = factor(levels(dist4$rot)[1], levels = levels(dist4$rot)), txt = "ticks: housekeeping genes")
+lim_b <- 16
+# as linhas de ±8 e de zero param na altura do pico da densidade, abaixo das notas de texto
+pico4b <- layer_data(ggplot(dist4, aes(pmax(pmin(Log2FC, lim_b), -lim_b))) +
+                       geom_density(adjust = 0.8, bounds = c(-lim_b, lim_b)) + facet_wrap(~ rot, ncol = 1, scales = "free_y")) %>%
+  dplyr::group_by(PANEL) %>% dplyr::summarise(ytopo = 1.03 * max(density), .groups = "drop") %>%
+  dplyr::mutate(rot = factor(levels(dist4$rot)[as.integer(as.character(PANEL))], levels = levels(dist4$rot)))
+linhas4b <- tidyr::crossing(dplyr::select(pico4b, rot, ytopo), x = c(-8, 0, 8))
+p4b <- ggplot(dist4, aes(pmax(pmin(Log2FC, lim_b), -lim_b))) +
+  geom_density(aes(fill = estudo == "B_U937", colour = estudo == "B_U937"), linewidth = 0.4, adjust = 0.8, bounds = c(-lim_b, lim_b)) +
+  geom_segment(data = dplyr::filter(linhas4b, x != 0), aes(x = x, xend = x, y = -Inf, yend = ytopo), linetype = "dashed",
+               colour = "grey55", linewidth = 0.4, inherit.aes = FALSE) +
+  geom_segment(data = dplyr::filter(linhas4b, x == 0), aes(x = x, xend = x, y = -Inf, yend = ytopo), colour = "grey75",
+               linewidth = 0.3, inherit.aes = FALSE) +
+  geom_point(data = hk4, aes(x = pmax(pmin(Log2FC, lim_b), -lim_b), y = 0), shape = 124, size = 3.2, colour = "black",
+             inherit.aes = FALSE) +
+  geom_text(data = fora8, aes(x = lim_b, y = Inf, label = txt, colour = estudo == "B_U937"), hjust = 1, vjust = 1.3,
+            inherit.aes = FALSE) +
+  geom_text(data = nota_hk, aes(x = -lim_b, y = Inf, label = txt), hjust = 0, vjust = 1.3, colour = "grey30", inherit.aes = FALSE) +
+  scale_fill_manual(values = c(`TRUE` = scales::alpha(cor_alarme, 0.35), `FALSE` = "grey85"), guide = "none") +
+  scale_colour_manual(values = c(`TRUE` = cor_alarme, `FALSE` = "grey30"), guide = "none") +
+  facet_wrap(~ rot, ncol = 1, scales = "free_y") +
+  scale_x_continuous(expression(log[2] * " fold change (infected vs mock)"), limits = c(-lim_b, lim_b), breaks = seq(-16, 16, 8)) +
+  scale_y_continuous(NULL, expand = expansion(mult = c(0.02, 0.45))) +
+  tema + theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(), panel.grid = element_blank(),
+               strip.background = element_blank(), strip.text = element_text(hjust = 0, margin = margin(1, 0, 1, 0)),
+               panel.spacing = unit(1.5, "mm"), plot.margin = margin(20, 4, 4, 4))
+
+## c. Resumo por gene (REM) sem × com GSE182287, genes medidos em pelo menos dois estudos
+sens4 <- rd(file.path(dir_macro, "sensibilidade_com_estudo_excluido.csv")) %>%
+  dplyr::filter(!is.na(est_sem), !is.na(est_com), k_com >= 2)
+isg4 <- c("IFI27", "MX1", "RSAD2", "IFIT1", "CXCL10", "SIGLEC1", "IFI44L", "OAS1")
+rot4c <- dplyr::filter(sens4, Symbol %in% isg4)
+lim_c <- max(abs(c(sens4$est_sem, sens4$est_com)))
+p4c <- ggplot(sens4, aes(est_sem, est_com)) +
+  geom_hline(yintercept = 0, colour = "grey75", linewidth = 0.3) + geom_vline(xintercept = 0, colour = "grey75", linewidth = 0.3) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey45", linewidth = 0.4) +
+  geom_point(colour = "grey55", alpha = 0.15, size = 0.4, stroke = 0) +
+  geom_point(data = rot4c, colour = "black", size = 1.4) +
+  geom_text_repel(data = rot4c, aes(label = Symbol), fontface = "italic", min.segment.length = 0, segment.size = 0.3,
+                  box.padding = 0.4, max.overlaps = Inf, seed = 2, bg.colour = "white", bg.r = 0.12) +
+  coord_equal(xlim = c(-lim_c, lim_c), ylim = c(-lim_c, lim_c)) +
+  labs(x = expression("Summary " * log[2] * "FC, without GSE182287"), y = expression("Summary " * log[2] * "FC, with GSE182287")) +
+  tema
+
+## d. Forest de CXCL10 e RSAD2: estimativas por estudo e os dois resumos do REM, com tau2
+pes4 <- rd(file.path(outdir, "macrofagos_forest_pesos.csv"))
+ordem_d <- c("MDM (GSE193977)", "THP-1 (GSE186564)", "U937 (GSE182287)", "REM without GSE182287", "REM with GSE182287")
+est4 <- pes4 %>% dplyr::filter(estudos == "A_MDM+B_U937+C_THP1") %>%
+  dplyr::transmute(gene, linha = paste0(lab_mac_curto[estudo], " (", gse_mac[estudo], ")"), est = yi,
+                   lo = yi - 1.96 * sei, hi = yi + 1.96 * sei, tipo = ifelse(estudo == "B_U937", "aberrant", "study"))
+res4 <- pes4 %>% dplyr::group_by(gene, estudos) %>% dplyr::slice(1) %>% dplyr::ungroup() %>%
+  dplyr::transmute(gene, linha = ifelse(estudos == "A_MDM+C_THP1", ordem_d[4], ordem_d[5]), est = resumo, lo = ci.lb, hi = ci.ub,
+                   tipo = ifelse(estudos == "A_MDM+C_THP1", "sum_sem", "sum_com"),
+                   txt = paste0("\u03c4\u00b2 = ", signif(tau2, 2)))
+fd <- dplyr::bind_rows(est4, res4) %>% dplyr::mutate(linha = factor(linha, levels = rev(ordem_d)))
+cores_d <- c(study = "grey35", aberrant = cor_alarme, sum_sem = cor_sem, sum_com = cor_alarme)
+p4d <- ggplot(fd, aes(est, linha)) +
+  geom_blank() +   # define o eixo y como discreto antes da faixa cinza (necessário no ggplot2 < 3.5)
+  annotate("rect", xmin = -Inf, xmax = Inf, ymin = 0.5, ymax = 2.5, fill = "grey95") +
+  geom_vline(xintercept = 0, colour = "grey60", linewidth = 0.4) +
+  geom_errorbar(aes(xmin = lo, xmax = hi, colour = tipo), width = 0.25, linewidth = 0.5, orientation = "y") +
+  geom_point(aes(colour = tipo, shape = tipo, size = tipo)) +
+  geom_text(data = dplyr::filter(fd, !is.na(txt)), aes(x = hi, label = txt, colour = tipo), hjust = 1, vjust = -0.9) +
+  scale_colour_manual(values = cores_d, guide = "none") +
+  scale_shape_manual(values = c(study = 16, aberrant = 16, sum_sem = 18, sum_com = 18), guide = "none") +
+  scale_size_manual(values = c(study = 1.8, aberrant = 1.8, sum_sem = 3.2, sum_com = 3.2), guide = "none") +
+  scale_x_continuous(expression(log[2] * "FC (95% CI)"), limits = c(-16, 15.5), breaks = seq(-15, 15, 5)) +
+  facet_wrap(~ gene, nrow = 1) + labs(y = NULL) +
+  tema + theme(strip.background = element_rect(fill = "grey95"), strip.text = element_text(face = "italic", size = pt_titulo),
+               panel.grid.major.y = element_blank())
+
+## e. Hallmark: NES da meta sem × com GSE182287
+nes4 <- rd(file.path(outdir, "macrofagos_GSEA_sem_vs_com.csv")) %>% dplyr::filter(!is.na(NES_com)) %>%
+  dplyr::mutate(status = factor(status, levels = c("FDR < 0.05 in both", "FDR < 0.05 without only",
+                                                   "FDR < 0.05 with only", "not significant")))
+desloc4e <- c(HALLMARK_INTERFERON_ALPHA_RESPONSE = 0.8, HALLMARK_INTERFERON_GAMMA_RESPONSE = -0.7,
+              HALLMARK_ALLOGRAFT_REJECTION = 0.4, HALLMARK_MYC_TARGETS_V1 = -0.9, HALLMARK_G2M_CHECKPOINT = -0.9)
+rot4e <- nes4 %>% dplyr::filter(pathway %in% names(desloc4e)) %>%
+  dplyr::mutate(set = nome_hm(pathway, 16), dx = desloc4e[pathway],
+                dy = ifelse(pathway == "HALLMARK_INTERFERON_GAMMA_RESPONSE", 0.45, 0))
+p4e <- ggplot(nes4, aes(NES_sem, NES_com)) +
+  geom_hline(yintercept = 0, colour = "grey75", linewidth = 0.3) + geom_vline(xintercept = 0, colour = "grey75", linewidth = 0.3) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", colour = "grey45", linewidth = 0.4) +
+  geom_point(aes(colour = status, shape = status), size = 1.9) +
+  geom_text_repel(data = rot4e, aes(label = set, colour = status), nudge_x = rot4e$dx, nudge_y = rot4e$dy,
+                  min.segment.length = 0,
+                  segment.size = 0.3, box.padding = 0.4, point.padding = 0.3, force = 2, max.overlaps = Inf, seed = 3,
+                  show.legend = FALSE, lineheight = 0.9) +
+  scale_colour_manual(values = c("FDR < 0.05 in both" = "grey15", "FDR < 0.05 without only" = cor_sem,
+                                 "FDR < 0.05 with only" = cor_alarme, "not significant" = "grey70"), name = NULL, drop = FALSE) +
+  scale_shape_manual(values = c("FDR < 0.05 in both" = 16, "FDR < 0.05 without only" = 17,
+                                "FDR < 0.05 with only" = 15, "not significant" = 1), name = NULL, drop = FALSE) +
+  scale_x_continuous(expand = expansion(mult = 0.12)) + scale_y_continuous(expand = expansion(mult = 0.12)) +
+  labs(x = "Hallmark NES, without GSE182287", y = "Hallmark NES, with GSE182287") +
+  guides(colour = guide_legend(ncol = 2), shape = guide_legend(ncol = 2)) +
+  tema + theme(legend.position = "bottom", legend.margin = margin(0, 0, 0, 0), plot.margin = margin(18, 4, 4, 4))
+
+esm4 <- (wrap_elements(full = p4a) | wrap_elements(full = p4b) | wrap_elements(full = p4c)) /
+  ((wrap_elements(full = p4d) | wrap_elements(full = p4e)) + plot_layout(widths = c(1.45, 1))) +
+  plot_layout(heights = c(1, 1)) + tags & letras
+esm4
+salva(esm4, "ESM_5", h_mm = 175, esm = TRUE)
+```
+
+# Sessão
+
+```{r session}
+list.files(outdir); sessionInfo()
+```
