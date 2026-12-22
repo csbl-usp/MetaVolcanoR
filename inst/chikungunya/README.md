@@ -23,9 +23,9 @@ The evaluation by subsampling in step 1 takes one to three hours. Set `par$rodar
 |---|---|
 | `amostras_nicaragua_SRP109111.csv` | Patient, phase and technical replicate of the 172 runs of SRP109111 (GSE99992): 43 patients, paired acute and convalescent samples, two technical replicates each |
 | `feira_acute_vs_control_TableS4.csv` | Table S4 of Fritsch et al. 2024 (*Genes* 15:1365): 363 genes, edgeR likelihood-ratio test |
-| `reunion_cc_vs_ncc.csv` | Supplementary table of Gérardin et al. 2025, standardized to `Symbol, Log2FC, pvalue, SE, FDR` (**to be added**) |
-| `itabuna_cc_vs_rc.csv` | Supplementary table of Cerqueira-Silva et al. 2026, same columns (**to be added**) |
-| `rio_acute.csv` | Table S1a of Ramundo et al. 2025, acute-phase (D0) block, 83 genes (**to be added**) |
+| `reunion_cc_vs_ncc.csv` | Supplementary table of Gérardin et al. 2025, standardized to `Symbol, Log2FC, pvalue, SE, FDR`: 1,549 genes |
+| `itabuna_cc_vs_rc.csv` | Supplementary table of Cerqueira-Silva et al. 2026, same columns: 13,582 genes |
+| `rio_acute.csv` | Table S1a of Ramundo et al. 2025, acute-phase (D0) block, `Symbol, Log2FC, pvalue, FDR`: 83 genes |
 
 The macrophage count tables are not stored here: `02_macrofagos.Rmd` downloads `GSE193977_RAW.tar`, `GSE182287_RAW.tar` and `GSE186564_RAW.tar` from GEO into `geo_chik/` the first time it runs.
 
