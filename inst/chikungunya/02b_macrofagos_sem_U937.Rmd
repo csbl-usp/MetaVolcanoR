@@ -1,0 +1,131 @@
+---
+title: "Macrófagos infectados por chikungunya: meta-análise sem o GSE182287 (U937) e efeito de incluí-lo"
+author: "Bárbara Marinho, Izabela Mamede, Helder I. Nakaya et al."
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: show
+    number_sections: true
+editor_options:
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE, fig.width = 8, fig.height = 6)
+```
+
+> **O que este script faz.** O GSE182287 (macrófagos derivados de U937) não passa no controle de
+> qualidade técnico (85% dos genes com FDR < 0,05 e 55% com |log2FC| > 8). Aqui a meta-análise dos
+> macrófagos é refeita só com os dois estudos aprovados (GSE193977, MDM; GSE186564, THP-1) e comparada
+> com a meta que inclui o U937, gene a gene e por conjunto Hallmark.
+>
+> **Entrada:** as tabelas de DEG de `results_macrofagos_v2/` (geradas por `02_macrofagos.Rmd`).
+> **Saída:** `results_macrofagos_v3/`, lida por `03_figuras.Rmd` (ESM 5):
+>
+> * `DEG_A_MDM.csv`, `DEG_B_U937.csv`, `DEG_C_THP1.csv` (cópias das tabelas de entrada);
+> * `REM_sem_U937.csv` (meta dos dois estudos aprovados);
+> * `sensibilidade_com_estudo_excluido.csv` (resumo do REM por gene sem e com o U937);
+> * `GSEA_comparacao.csv` (Hallmark da meta sem o U937 e de cada estudo aprovado);
+> * `GSEA_sem_vs_com.csv` (Hallmark da meta sem e com o U937).
+>
+> Nos dois casos, o ranking do GSEA usa os genes medidos em todos os estudos da meta (k = 2 sem o U937;
+> k = 3 com o U937, como em `02_macrofagos.Rmd`).
+
+# Pacotes e parâmetros
+
+```{r packages}
+suppressPackageStartupMessages({
+  library(MetaVolcanoR); library(dplyr); library(fgsea); library(msigdbr)
+})
+dir_in <- "results_macrofagos_v2"; outdir <- "results_macrofagos_v3"
+dir.create(outdir, showWarnings = FALSE)
+par <- list(seed = 42, fdr = 0.05, fgsea_minSize = 10, fgsea_maxSize = 500, fgsea_nPermSimple = 10000,
+            fdr_method = "BH")
+write.csv(data.frame(parametro = names(par), valor = unlist(par)),
+          file.path(outdir, "parametros.csv"), row.names = FALSE)
+packageVersion("MetaVolcanoR"); packageVersion("msigdbr")
+```
+
+# Tabelas de entrada
+
+```{r input}
+deg <- lapply(c(A_MDM = "DEG_A_MDM.csv", B_U937 = "DEG_B_U937.csv", C_THP1 = "DEG_C_THP1.csv"),
+              function(f) read.csv(file.path(dir_in, f)))
+for (n in names(deg)) write.csv(deg[[n]], file.path(outdir, paste0("DEG_", n, ".csv")), row.names = FALSE)
+sapply(deg, nrow)
+```
+
+# Meta-análise sem e com o U937
+
+```{r rem}
+run_rem <- function(lst, job) {
+  lst <- lapply(lst, function(d) d[, c("Symbol", "Log2FC", "pvalue", "CI.L", "CI.R")])
+  r <- rem_mv(diffexp = lst, pcriteria = "pvalue", foldchangecol = "Log2FC", genenamecol = "Symbol",
+              geneidcol = NULL, collaps = FALSE, llcol = "CI.L", rlcol = "CI.R", vcol = NULL, cvar = TRUE,
+              metathr = 0.01, jobname = job, outputfolder = outdir, draw = "PDF", ncores = 1,
+              fdr_method = par$fdr_method)
+  m <- r@metaresult
+  if (!"randomP.adjust" %in% names(m)) m$randomP.adjust <- p.adjust(m$randomP, method = par$fdr_method)
+  k <- table(unlist(lapply(lst, `[[`, "Symbol")))
+  m$k <- as.integer(k[m$Symbol])
+  dplyr::filter(m, !error)
+}
+sem <- run_rem(deg[c("A_MDM", "C_THP1")], "macrofagos_sem_U937")
+com <- run_rem(deg, "macrofagos_com_U937")
+write.csv(sem, file.path(outdir, "REM_sem_U937.csv"), row.names = FALSE)
+
+sens <- dplyr::full_join(
+  sem %>% dplyr::select(Symbol, est_sem = randomSummary, p_sem = randomP, padj_sem = randomP.adjust, k_sem = k),
+  com %>% dplyr::select(Symbol, est_com = randomSummary, p_com = randomP, padj_com = randomP.adjust, k_com = k,
+                        tau2_com = dplyr::any_of("het_tau2")),
+  by = "Symbol")
+write.csv(sens, file.path(outdir, "sensibilidade_com_estudo_excluido.csv"), row.names = FALSE)
+
+s2 <- dplyr::filter(sens, !is.na(est_sem), !is.na(est_com), k_com >= 2)
+sig_sem <- dplyr::filter(s2, k_sem == 2, padj_sem < par$fdr)
+c(genes_k2_com_U937 = nrow(s2),
+  spearman_sem_vs_com = round(cor(s2$est_sem, s2$est_com, method = "spearman"), 2),
+  sig_sem_U937 = nrow(sig_sem),
+  fracao_que_inverte = round(mean(sign(sig_sem$est_sem) != sign(sig_sem$est_com)), 3))
+dplyr::filter(sens, Symbol %in% c("CXCL10", "RSAD2", "IFI27", "MX1")) %>%
+  dplyr::select(Symbol, est_sem, k_sem, est_com, k_com)
+```
+
+# GSEA Hallmark: meta sem o U937, estudos aprovados e meta com o U937
+
+```{r gsea}
+hm <- msigdbr(species = "Homo sapiens", collection = "H")
+hm_list <- split(hm$gene_symbol, hm$gs_name)
+gsea_rank <- function(fcv, pv, sym) {
+  r <- sign(fcv) * -log10(pv + 1e-300); names(r) <- sym
+  r <- sort(r[is.finite(r)], decreasing = TRUE); r <- r[!duplicated(names(r))]
+  set.seed(par$seed)
+  fgsea(hm_list, r, minSize = par$fgsea_minSize, maxSize = par$fgsea_maxSize,
+        nPermSimple = par$fgsea_nPermSimple) %>% as.data.frame() %>% dplyr::select(pathway, NES, padj)
+}
+sem2 <- dplyr::filter(sem, k == 2); com3 <- dplyr::filter(com, k == 3)
+gs <- list(meta   = with(sem2, gsea_rank(randomSummary, randomP, Symbol)),
+           A_MDM  = with(deg$A_MDM, gsea_rank(Log2FC, pvalue, Symbol)),
+           C_THP1 = with(deg$C_THP1, gsea_rank(Log2FC, pvalue, Symbol)))
+comp <- Reduce(function(a, b) dplyr::full_join(a, b, by = "pathway"),
+  lapply(names(gs), function(n) { x <- gs[[n]]; names(x)[2:3] <- paste0(c("NES_", "padj_"), n); x })) %>%
+  dplyr::arrange(padj_meta)
+write.csv(comp, file.path(outdir, "GSEA_comparacao.csv"), row.names = FALSE)
+
+g_com <- with(com3, gsea_rank(randomSummary, randomP, Symbol))
+sc <- dplyr::inner_join(gs$meta %>% dplyr::rename(NES_sem = NES, padj_sem = padj),
+                        g_com %>% dplyr::rename(NES_com = NES, padj_com = padj), by = "pathway")
+write.csv(sc, file.path(outdir, "GSEA_sem_vs_com.csv"), row.names = FALSE)
+c(sig_sem = sum(sc$padj_sem < par$fdr), sig_com = sum(sc$padj_com < par$fdr),
+  so_com = sum(sc$padj_com < par$fdr & sc$padj_sem >= par$fdr),
+  so_sem = sum(sc$padj_sem < par$fdr & sc$padj_com >= par$fdr))
+dplyr::filter(sc, grepl("INTERFERON", pathway))
+```
+
+# Sessão
+
+```{r session}
+sessionInfo()
+```
